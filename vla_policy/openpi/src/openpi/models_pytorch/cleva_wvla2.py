@@ -67,7 +67,6 @@ class CLEVA_WVLA(PI0Pytorch):
         self.lewm = None
         lewm_name = getattr(config, "lewm_weight_name", "lewm_epoch_1")
         
-        # 🌟 修复：移除 and self.training 限制，确保推理时也能挂载 LeWM
         if lewm_name:
             lewm_dir = getattr(config, "lewm_dir", "/home/cyc/workspace/myvla/le-wm")
             os.environ["STABLEWM_HOME"] = lewm_dir
@@ -200,14 +199,14 @@ class CLEVA_WVLA(PI0Pytorch):
                 lewm_model = getattr(self.lewm, "model", self.lewm)
                 HS = getattr(lewm_model.predictor, "num_frames", 3)
                 
-                # 🌟 核心修改 2：训练时仅做 M=1 的确定性推演进行蒸馏，节约显存和算力
+                # 训练时仅做 M=1 的确定性推演进行蒸馏
                 out_gt = lewm_model.rollout(info, lewm_a_gt.unsqueeze(1), history_size=HS, num_samples=1)
                 z_gt = out_gt["predicted_emb"][:, 0, 1:, :] 
             
             out_pred = lewm_model.rollout(info, lewm_x0_hat.unsqueeze(1), history_size=HS, num_samples=1)
             z_pred = out_pred["predicted_emb"][:, 0, 1:, :]
             
-            max_bptt_steps = getattr(self.config, "max_bptt_steps", 5)
+            max_bptt_steps = getattr(self.config, "max_bptt_steps", 25)
             min_len = min(z_pred.shape[1], z_gt.shape[1], max_bptt_steps)
             
             z_pred_aligned = z_pred[:, :min_len, :].to(dtype=torch.float32)
@@ -222,8 +221,8 @@ class CLEVA_WVLA(PI0Pytorch):
             else:
                 loss_td = torch.tensor(0.0, device=z_pred.device)
             
-            w_traj = getattr(self.config, "distill_traj_weight", 0.05)
-            w_td = getattr(self.config, "distill_td_weight", 0.02)
+            w_traj = getattr(self.config, "distill_traj_weight", 1.0)
+            w_td = getattr(self.config, "distill_td_weight", 0.5)
             total_loss = total_loss + w_traj * loss_traj + w_td * loss_td
             
             metrics.update({"distill_traj_loss": loss_traj.item(), "distill_td_loss": loss_td.item(), "total_loss": total_loss.item()})
@@ -233,7 +232,7 @@ class CLEVA_WVLA(PI0Pytorch):
     @torch.no_grad()
     def sample_actions(self, device, observation_cond, observation_uncond=None, noise=None, num_steps=10, num_candidates=16, cfg_weight=1.5) -> Tensor:
         """
-        🚀 终极推理方法：集成 Batched CFG 流匹配生成，并一键调用 LeWM 的 get_cost。
+        集成 Batched CFG 流匹配生成，并一键调用 LeWM 的 get_cost。
         """
         bsize = observation_cond.state.shape[0] 
         N = num_candidates if self.lewm is not None else 1

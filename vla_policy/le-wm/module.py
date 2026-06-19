@@ -1,6 +1,8 @@
 import torch
 from torch import nn
 import torch.nn.functional as F
+import torch.distributed as dist
+from torch.distributed.nn.functional import all_gather as diff_all_gather
 from einops import rearrange
 
 def modulate(x, shift, scale):
@@ -8,6 +10,44 @@ def modulate(x, shift, scale):
     return x * (1 + scale) + shift
 
 class SIGReg(torch.nn.Module):
+    """Sketch Isotropic Gaussian Regularizer (Sync-GPU Supported)"""
+
+    def __init__(self, knots=17, num_proj=1024):
+        super().__init__()
+        self.num_proj = num_proj
+        t = torch.linspace(0, 3, knots, dtype=torch.float32)
+        dt = 3 / (knots - 1)
+        weights = torch.full((knots,), 2 * dt, dtype=torch.float32)
+        weights[[0, -1]] = dt
+        window = torch.exp(-t.square() / 2.0)
+        self.register_buffer("t", t)
+        self.register_buffer("phi", window)
+        self.register_buffer("weights", weights * window)
+
+    def forward(self, proj):
+        # 1. 跨卡收集全局分布，且保持梯度计算图不断裂
+        if dist.is_available() and dist.is_initialized():
+            # diff_all_gather 返回一个 List[Tensor]，每个 Tensor 包含某张卡的 proj
+            # 这里的 proj 形状是 (T, Local_B, D)
+            gathered_proj_list = diff_all_gather(proj)
+            
+            # 在 Batch 维度 (dim=1) 拼接，变成 (T, Global_B, D)
+            proj = torch.cat(gathered_proj_list, dim=1)
+
+        # 2. 随机投影矩阵 A
+        A = torch.randn(proj.size(-1), self.num_proj, device=proj.device)
+        A = A.div_(A.norm(p=2, dim=0))
+        
+        # 3. 计算 Epps-Pulley 统计量 (此时 proj.size(-2) 是真实的 Global Batch Size)
+        x_t = (proj @ A).unsqueeze(-1) * self.t
+        err = (x_t.cos().mean(-3) - self.phi).square() + x_t.sin().mean(-3).square()
+        statistic = (err @ self.weights) * proj.size(-2)
+        if dist.is_available() and dist.is_initialized():
+            return statistic.mean() / dist.get_world_size()
+        else:
+            return statistic.mean()
+
+class SIGReg_single_GPU(torch.nn.Module):
     """Sketch Isotropic Gaussian Regularizer (single-GPU!)"""
 
     def __init__(self, knots=17, num_proj=1024):

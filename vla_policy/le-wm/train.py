@@ -35,6 +35,7 @@ def lejepa_forward(self, batch, stage, cfg):
     pred_mu, pred_logvar = self.model.predict(ctx_emb, ctx_act) 
     nll_loss = 0.5 * torch.exp(-pred_logvar.detach()) * (pred_mu - tgt_emb).pow(2) + 0.5 * pred_logvar
     output["pred_loss"] = nll_loss.mean()
+    output["pred_mse_loss"] = (pred_mu - tgt_emb).pow(2).mean()
     output["sigreg_loss"] = self.sigreg(emb.transpose(0, 1))
     output["loss"] = output["pred_loss"] + lambd * output["sigreg_loss"]  
 
