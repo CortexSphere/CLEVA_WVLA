@@ -1,0 +1,182 @@
+# ViVaModel - 8GPU - Pure LIBERO Plus
+# 7-frame: [blank, state, cam_left, cam_right, cam_high, future_state, value]
+
+common:
+  num_latent_frames: 7
+  # 🌟 已修改为匹配你原生数据的分辨率 (256x256 完美适配 16x16 的 Patch)
+  video_height: 256
+  video_width: 256
+
+dataset:
+  data_paths:
+    - "/mnt/disk1/dataset/libero_plus"
+
+  # 🌟 LIBERO 40个任务完整映射
+  tasks:
+    - task_id: 0
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_0.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 1
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_1.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 2
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_2.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 3
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_3.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 4
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_4.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 5
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_5.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 6
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_6.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 7
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_7.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 8
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_8.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 9
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_9.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 10
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_10.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 11
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_11.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 12
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_12.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 13
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_13.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 14
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_14.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 15
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_15.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 16
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_16.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 17
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_17.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 18
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_18.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 19
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_19.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 20
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_20.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 21
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_21.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 22
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_22.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 23
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_23.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 24
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_24.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 25
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_25.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 26
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_26.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 27
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_27.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 28
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_28.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 29
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_29.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 30
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_30.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 31
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_31.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 32
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_32.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 33
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_33.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 34
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_34.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 35
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_35.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 36
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_36.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 37
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_37.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 38
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_38.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+    - task_id: 39
+      t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_39.pt"
+      data_paths: ["/mnt/disk1/dataset/libero_plus"]
+
+  compute_state_stats: true
+  future_offset: 50
+  max_samples: null
+
+model:
+  wan:
+    config_path: "weights/Wan2.2-TI2V-5B"
+    checkpoint_path: "weights/Wan2.2-TI2V-5B"
+    vae_path: "weights/Wan2.2-TI2V-5B/Wan2.2_VAE.pth"
+    precision: "bfloat16"
+    num_layers: 30
+
+training:
+  batch_size: 1
+  max_steps: null
+  max_epochs: 5
+  learning_rate: 4.0e-5
+  wan_learning_rate: 4.0e-5
+  weight_decay: 0.01
+  gradient_accumulation_steps: 1
+  loss_weight_future_state: 0.5
+  loss_weight_value: 1.0
+  scheduler_type: "linear"
+  warmup_steps: 500
+  cycle_length: 100000
+  f_max: 1.0
+  f_min: 0.1
+  grad_clip_norm: 1.0
+  use_amp: true
+
+system:
+  checkpoint_dir: "./checkpoints/libero_plus_only"
+  log_level: "INFO"
+  log_interval: 10
+  save_interval: 1000
+  num_workers: 8
+  pin_memory: true
+
+logging:
+  report_to: "tensorboard"
+  tensorboard_log_dir: "./tensorboard"
+  run_name: "libero_pure_train"
+
+resume:
+  checkpoint_path: null
+  reset_step: false

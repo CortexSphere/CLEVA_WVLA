@@ -1,0 +1,33 @@
+vla_policy/le-wm/fr3_gripper_ckpt
+vla_policy/le-wm/__pycache__
+vla_policy/le-wm/outputs/*
+vla_policy/le-wm/wandb/*
+vla_policy/le-wm/checkpoints/*
+vla_policy/openpi/checkpoints/*
+vla_policy/openpi/.venv
+vla_policy/openpi/wandb/*
+vla_policy/DexLatent/Checkpoints/*
+vla_policy/ViVa/checkpoints/*
+vla_policy/DexLatent/hand_latent.egg-info
+venv/*
+checkpoints/*
+# 补全漏网的大文件夹
+vla_policy/ViVa/weights/
+vla_policy/DexLatent/.venv/
+vla_policy/ViVa/result/
+vla_policy/le-wm/environment.json
+vla_policy/le-wm/environment_v*.json
+vla_policy/le-wm/requirements_frozen.txt
+vla_policy/le-wm/requirements_frozen_v*.txt
+outputs
+real_world/*
+scripts/logs
+results
+# 💡 强烈建议加上这些全局通配符（一劳永逸，防止以后其它模型再搞偷袭）
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+**/.venv/
+**/__pycache__/

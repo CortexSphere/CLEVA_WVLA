@@ -1,0 +1,18 @@
+dataset:
+  num_steps: ${eval:'${wm.num_preds} + ${wm.history_size}'}
+  frameskip: 1 
+  name: marvin_wuji 
+
+  keys_to_load:
+    - pixels_global  
+    - pixels_wrist_right  
+    - pixels_wrist_left
+    - action
+    - state
+  
+  keys_to_cache:
+    - action
+    - state
+
+# 记得修改保存统计量的路径，防止覆盖 fr3 的数据
+action_stats_save_dir: /home/meituan/workspace/LaVa-VLA/vla_policy/le-wm/checkpoints/marvin_wuji_home/lewm_stats

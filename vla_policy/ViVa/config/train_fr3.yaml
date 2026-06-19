@@ -1,0 +1,61 @@
+# ViVaModel - FR3 Gripper Dataset
+
+common:
+  num_latent_frames: 7
+  video_height: 224
+  video_width: 224
+
+dataset:
+  # 🌟 唯一的数据源，干干净净，绝对不会重复加载 16 遍！
+  data_paths:
+    - "/mnt/disk1/dataset/datasets_fr3_gripper/lerobot_format_rl"
+
+  # 🌟 直接指定 T5 存放的目录，训练脚本会自动按数字顺序扫描里面的 .pt 文件
+  t5_embedding_dir: "/home/cyc/workspace/ViVa/t5_embeddings/fr3_gripper"
+
+  compute_state_stats: true
+  future_offset: 50
+  max_samples: null
+
+model:
+  wan:
+    config_path: "weights/Wan2.2-TI2V-5B"
+    checkpoint_path: "weights/Wan2.2-TI2V-5B"
+    vae_path: "weights/Wan2.2-TI2V-5B/Wan2.2_VAE.pth"
+    precision: "bfloat16"
+    num_layers: 30
+
+training:
+  batch_size: 6
+  max_steps: null
+  max_epochs: 1
+  learning_rate: 4.0e-5
+  wan_learning_rate: 4.0e-5
+  weight_decay: 0.01
+  gradient_accumulation_steps: 1
+  loss_weight_future_state: 0.5
+  loss_weight_value: 1.0
+  scheduler_type: "linear"
+  warmup_steps: 500
+  cycle_length: 100000
+  f_max: 1.0
+  f_min: 0.1
+  grad_clip_norm: 1.0
+  use_amp: true
+
+system:
+  checkpoint_dir: "/mnt/disk1/checkpoint/viva_fr3_gripper"
+  log_level: "INFO"
+  log_interval: 100
+  save_interval: 2000
+  num_workers: 4
+  pin_memory: true
+
+logging:
+  report_to: "tensorboard"
+  tensorboard_log_dir: "./tensorboard"
+  run_name: "fr3_pure_train"
+
+resume:
+  checkpoint_path: /mnt/disk1/checkpoint/viva_fr3_gripper/checkpoint_step_34000
+  reset_step: false

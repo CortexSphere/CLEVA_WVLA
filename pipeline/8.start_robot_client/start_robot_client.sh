@@ -1,0 +1,67 @@
+#!/bin/bash
+
+# ==============================================================================
+# 默认配置区域 (可以通过命令行参数覆盖)
+# ==============================================================================
+CONFIG="real_world/cfg/fr3_gripper_gello.yaml"
+TASK="task1"
+OBJ="object6"
+DT="0.02"
+ARM_F_CUT="3.0"
+HEADLESS="True"
+CFG_WEIGHT="1.5"
+# 结合前序管线推导出的默认 T5 缓存目录
+T5_EMB_DIR="/home/meituan/workspace/policy_env/vla_policy/ViVa/t5_embeddings/fr3_gripper"
+
+while [[ "$#" -gt 0 ]]; do
+    case $1 in
+        --config) CONFIG="$2"; shift 2 ;;
+        --task) TASK="$2"; shift 2 ;;
+        --obj) OBJ="$2"; shift 2 ;;
+        --dt) DT="$2"; shift 2 ;;
+        --arm_f_cut) ARM_F_CUT="$2"; shift 2 ;;
+        --headless) HEADLESS="$2"; shift 2 ;;
+        --cfg_weight) CFG_WEIGHT="$2"; shift 2 ;;
+        --t5_emb_dir) T5_EMB_DIR="$2"; shift 2 ;;
+        -h|--help)
+            echo "Usage: $0 [options]"
+            echo "  --config PATH      Path to hardware YAML config"
+            echo "  --task STR         Task name (e.g., task1, task2)"
+            echo "  --obj STR          Object ID (e.g., object6)"
+            echo "  --dt FLOAT         Control loop dt (default: 0.02)"
+            echo "  --arm_f_cut FLOAT  Arm low pass filter cutoff (default: 3.0)"
+            echo "  --headless BOOL    Disable cv2.imshow (default: True)"
+            echo "  --cfg_weight FLOAT CFG guidance weight (default: 1.5)"
+            echo "  --t5_emb_dir PATH  Directory containing T5 embeddings"
+            exit 0
+            ;;
+        *) echo "[Error] Unknown parameter: $1"; exit 1 ;;
+    esac
+done
+
+set -e
+
+echo "========================================================================"
+echo "🚀 开始启动机器人执行端 [Pipeline Phase 8 - Robot Client]"
+echo "========================================================================"
+echo "Config:      $CONFIG"
+echo "Task & Obj:  $TASK - $OBJ"
+echo "DT:          $DT"
+echo "F_Cut:       $ARM_F_CUT"
+echo "CFG Weight:  $CFG_WEIGHT"
+echo "T5 Emb Dir:  $T5_EMB_DIR"
+echo "========================================================================"
+
+# 激活推理与部署环境
+source venv/deploy/bin/activate || echo "Warning: Virtual environment activation failed."
+
+# 启动 PT2 异步物理动作评估客户端
+python3 pipeline/8.start_robot_client/eval_real.py \
+    --config "$CONFIG" \
+    --task "$TASK" \
+    --obj "$OBJ" \
+    --dt "$DT" \
+    --arm_f_cut "$ARM_F_CUT" \
+    --headless "$HEADLESS" \
+    --cfg_weight "$CFG_WEIGHT" \
+    --t5_emb_dir "$T5_EMB_DIR"
