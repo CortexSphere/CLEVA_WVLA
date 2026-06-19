@@ -119,12 +119,11 @@ uv sync
 ```
 
 ### 4. lerobot库
-cd vla_policy
-git clone --depth 1 --branch v0.3.2 https://github.com/huggingface/lerobot.git
-cd lerobot/
+```bash
 conda create -y -n lerobot python=3.10
 conda activate lerobot
-pip install lerobot
+pip install lerobot==0.3.2
+```
 ---
 
 ## 🚀 二、 自动化管线 (Pipeline Execution)
