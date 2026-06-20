@@ -9,7 +9,7 @@ def modulate(x, shift, scale):
     """AdaLN-zero modulation"""
     return x * (1 + scale) + shift
 
-class SIGReg(torch.nn.Module):
+class SIGReg_multi_GPU(torch.nn.Module):
     """Sketch Isotropic Gaussian Regularizer (Sync-GPU Supported)"""
 
     def __init__(self, knots=17, num_proj=1024):
@@ -47,7 +47,7 @@ class SIGReg(torch.nn.Module):
         else:
             return statistic.mean()
 
-class SIGReg_single_GPU(torch.nn.Module):
+class SIGReg(torch.nn.Module):
     """Sketch Isotropic Gaussian Regularizer (single-GPU!)"""
 
     def __init__(self, knots=17, num_proj=1024):

@@ -19,4 +19,4 @@ dataset:
     - action
     - state
 
-action_stats_save_dir: /home/meituan/workspace/LaVa-VLA/vla_policy/le-wm/checkpoints/fr_gripper_home2/lewm_stats
+action_stats_save_dir: /home/meituan/workspace/cleva_wvla/vla_policy/le-wm/checkpoints/fr_gripper_home2/lewm_stats

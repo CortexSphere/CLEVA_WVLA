@@ -5,7 +5,7 @@ defaults:
 output_model_name: lewm
 subdir: ${hydra:job.id}
 
-num_workers: 32
+num_workers: 8
 train_split: 0.9
 seed: 3072
 img_size: 224
@@ -59,7 +59,7 @@ predictor:
 
 loss:
   sigreg:
-    weight: 0.09
+    weight: 0.144
     kwargs:
       knots: 17
       num_proj: 1024
