@@ -51,13 +51,13 @@ source venv/policy/bin/activate || echo "Warning: Virtual environment activation
 # 进入工作目录
 cd vla_policy/le-wm || { echo "[Error] Directory vla_policy/le-wm not found!"; exit 1; }
 
-# Step 1: 运行格式转换 (LeRobot -> HDF5)
-echo -e "\n🔹 [Step 1/2] Converting LeRobot dataset to Le-WM HDF5 format..."
-python3 convert_lerobot_to_lewm_h5.py \
-    --lerobot_dir "$LEROBOT_DIR" \
-    --output_h5 "$OUTPUT_H5" \
-    --t5_emb_dir "$T5_EMB_DIR" \
-    --img_size "$IMG_SIZE"
+# # Step 1: 运行格式转换 (LeRobot -> HDF5)
+# echo -e "\n🔹 [Step 1/2] Converting LeRobot dataset to Le-WM HDF5 format..."
+# python3 convert_lerobot_to_lewm_h5.py \
+#     --lerobot_dir "$LEROBOT_DIR" \
+#     --output_h5 "$OUTPUT_H5" \
+#     --t5_emb_dir "$T5_EMB_DIR" \
+#     --img_size "$IMG_SIZE"
 
 # Step 2: 注入环境变量并启动训练
 echo -e "\n🔹 [Step 2/2] Starting Le-WM Training..."

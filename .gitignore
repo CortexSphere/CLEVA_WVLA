@@ -19,6 +19,7 @@ vla_policy/le-wm/environment.json
 vla_policy/le-wm/environment_v*.json
 vla_policy/le-wm/requirements_frozen.txt
 vla_policy/le-wm/requirements_frozen_v*.txt
+vla_policy/le-wm/eval_renders_chunking
 outputs
 real_world/*
 scripts/logs
