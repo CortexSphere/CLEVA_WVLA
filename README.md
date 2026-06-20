@@ -19,13 +19,12 @@ cd venv
 uv venv policy --python 3.11
 source policy/bin/activate
 
-# 安装 OpenPI 及补丁
 cd ../vla_policy/openpi/
+GIT_LFS_SKIP_SMUDGE=1 uv sync --active
 GIT_LFS_SKIP_SMUDGE=1 uv pip install -e .
 uv pip install datasets==3.6.0
 cp -r ./src/openpi/models_pytorch/transformers_replace/* ../../venv/policy/lib/python3.11/site-packages/transformers/
 
-# 安装世界模型与其他基础依赖
 uv pip install stable-worldmodel==0.0.6 stable-pretraining==0.1.6
 uv pip install gymnasium==1.3.0
 cd ../..
