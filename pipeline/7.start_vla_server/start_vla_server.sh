@@ -3,8 +3,8 @@
 # ==============================================================================
 # 默认配置区域 (可以通过命令行参数覆盖)
 # ==============================================================================
-CONFIG="cleva_fr_gripper"
-CKPT_DIR="/data/yuchen/ckpt/pi05/new_task/cleva/18000"
+CONFIG="cleva2_fr_gripper"
+CKPT_DIR="/data/yuchen/ckpt/pi05/new_task/cleva/22000"
 PORT="2221"
 
 while [[ "$#" -gt 0 ]]; do

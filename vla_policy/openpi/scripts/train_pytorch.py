@@ -46,8 +46,8 @@ import wandb
 import openpi.models.pi0_config
 import openpi.models_pytorch.pi0_pytorch
 import openpi.models_pytorch.lewm_pi0_pytorch
-import openpi.models_pytorch.lewm_pi06_pytorch  # 🌟 新增导入 PI0.6 Baseline
-import openpi.models_pytorch.lava_vla           # 🌟 新增导入 LaVaVLA 完全体
+import openpi.models_pytorch.lewm_pi06_pytorch  
+import openpi.models_pytorch.cleva_wvla           
 import openpi.shared.normalize as _normalize
 import openpi.training.config as _config
 import openpi.training.data_loader as _data
@@ -421,14 +421,10 @@ def train_loop(config: _config.TrainConfig):
         if is_main:
             logging.info(f"🧠 [Architecture] Initialized LeWMPI06Pytorch (RECAP + Physical Distillation).")
     # 🌟 新增路由：LaVaVLA
-    elif model_class_name == "LaVaVLA":
-        model = openpi.models_pytorch.lava_vla.LaVaVLA(model_cfg).to(device)
+    elif model_class_name == "CLEVA_WVLA":
+        model = openpi.models_pytorch.cleva_wvla.CLEVA_WVLA(model_cfg).to(device)
         if is_main:
-            logging.info(f"🧠 [Architecture] Initialized LaVaVLA (O2O-GVD Value Head + Physical Distillation).")
-    elif model_class_name == "StagePI0Pytorch":
-        model = openpi.models_pytorch.stage_pi0_pytorch.StagePI0Pytorch(model_cfg).to(device)
-        if is_main:
-            logging.info(f"🧠 [Architecture] Initialized StagePI0Pytorch model.")
+            logging.info(f"🧠 [Architecture] Initialized CLEVA_WVLA.")
     else:
         model = openpi.models_pytorch.pi0_pytorch.PI0Pytorch(model_cfg).to(device)
         if is_main:
@@ -441,7 +437,7 @@ def train_loop(config: _config.TrainConfig):
     lewm_classes = (
         openpi.models_pytorch.lewm_pi0_pytorch.LeWMPI0Pytorch,
         openpi.models_pytorch.lewm_pi06_pytorch.LeWMPI06Pytorch,
-        openpi.models_pytorch.lava_vla.LaVaVLA,
+        openpi.models_pytorch.cleva_wvla.CLEVA_WVLA,
     )
     
     if is_main and (isinstance(model, lewm_classes) or 
@@ -525,6 +521,48 @@ def train_loop(config: _config.TrainConfig):
         target_model = model.module if isinstance(model, torch.nn.parallel.DistributedDataParallel) else model
         safetensors.torch.load_model(target_model, model_path, strict=False)
         logging.info(f"Loaded PyTorch weights from {config.pytorch_weight_path}")
+
+    vlm_lora = "lora" in getattr(model_cfg, "paligemma_variant", "")
+    expert_lora = "lora" in getattr(model_cfg, "action_expert_variant", "")
+
+    debug_counts = {"total": 0, "trainable": 0, "frozen": 0, "vlm_frozen": 0, "expert_frozen": 0}
+
+    for name, param in model.named_parameters():
+        trainable = True
+        name_lower = name.lower()
+
+        # 根据参数名前缀区分模块
+        is_vlm = name.startswith("paligemma_with_expert.paligemma")
+        is_expert = name.startswith("paligemma_with_expert.action_expert")
+
+        if is_vlm and vlm_lora and "lora" not in name_lower:
+            trainable = False
+            debug_counts["vlm_frozen"] += 1
+        elif is_expert and expert_lora and "lora" not in name_lower:
+            trainable = False
+            debug_counts["expert_frozen"] += 1
+
+        # 绝对白名单
+        if "value_head" in name_lower or "text_pma_pooler" in name_lower:
+            trainable = True
+
+        param.requires_grad = trainable
+
+        if is_main:
+            if not trainable:
+                print(f"[FREEZE] {name}")
+            debug_counts["total"] += 1
+            if trainable:
+                debug_counts["trainable"] += 1
+            else:
+                debug_counts["frozen"] += 1
+
+    if is_main:
+        total_params = sum(p.numel() for p in model.parameters())
+        trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        logging.info(f"🧊 [Freeze Filter] Trainable: {trainable_params:,} / Total: {total_params:,} ({trainable_params/total_params*100:.2f}%)")
+        logging.info(f"🧊 [Freeze Debug] Total tensors: {debug_counts['total']}, trainable: {debug_counts['trainable']}, frozen: {debug_counts['frozen']}")
+        logging.info(f"   VLM frozen: {debug_counts['vlm_frozen']}, Expert frozen: {debug_counts['expert_frozen']}")
         
     # =========================================================================
     # 🌟 核心修改 1：优雅的参数路由分发 (Parameter Routing)

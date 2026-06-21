@@ -10,6 +10,8 @@ DT="0.02"
 ARM_F_CUT="3.0"
 HEADLESS="True"
 CFG_WEIGHT="1.5"
+# 默认模式：支持 hg_dagger 或 rollout
+MODE="hg_dagger"
 # 结合前序管线推导出的默认 T5 缓存目录
 T5_EMB_DIR="/home/meituan/workspace/policy_env/vla_policy/ViVa/t5_embeddings/fr3_gripper"
 
@@ -23,6 +25,7 @@ while [[ "$#" -gt 0 ]]; do
         --headless) HEADLESS="$2"; shift 2 ;;
         --cfg_weight) CFG_WEIGHT="$2"; shift 2 ;;
         --t5_emb_dir) T5_EMB_DIR="$2"; shift 2 ;;
+        --mode) MODE="$2"; shift 2 ;; # 🌟 新增可选运行模式解析
         -h|--help)
             echo "Usage: $0 [options]"
             echo "  --config PATH      Path to hardware YAML config"
@@ -33,6 +36,7 @@ while [[ "$#" -gt 0 ]]; do
             echo "  --headless BOOL    Disable cv2.imshow (default: True)"
             echo "  --cfg_weight FLOAT CFG guidance weight (default: 1.5)"
             echo "  --t5_emb_dir PATH  Directory containing T5 embeddings"
+            echo "  --mode STR         Execution mode: hg_dagger (default) or rollout"
             exit 0
             ;;
         *) echo "[Error] Unknown parameter: $1"; exit 1 ;;
@@ -50,13 +54,27 @@ echo "DT:          $DT"
 echo "F_Cut:       $ARM_F_CUT"
 echo "CFG Weight:  $CFG_WEIGHT"
 echo "T5 Emb Dir:  $T5_EMB_DIR"
+echo "Mode:        $MODE"
 echo "========================================================================"
 
 # 激活推理与部署环境
 source venv/deploy/bin/activate || echo "Warning: Virtual environment activation failed."
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export PYTHONPATH="${PROJECT_ROOT}:$PYTHONPATH"
 
-# 启动 PT2 异步物理动作评估客户端
-python3 pipeline/8.start_robot_client/eval_real.py \
+# 启动 PT2 异步物理动作评估及混合遥操作客户端
+# python3 pipeline/8.start_robot_client/eval_mixed_teleop.py \
+#     --config "$CONFIG" \
+#     --task "$TASK" \
+#     --obj "$OBJ" \
+#     --dt "$DT" \
+#     --arm_f_cut "$ARM_F_CUT" \
+#     --headless "$HEADLESS" \
+#     --cfg_weight "$CFG_WEIGHT" \
+#     --t5_emb_dir "$T5_EMB_DIR" \
+#     --mode "$MODE"
+
+python3 pipeline/8.start_robot_client/eval_real_pt2.py \
     --config "$CONFIG" \
     --task "$TASK" \
     --obj "$OBJ" \

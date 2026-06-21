@@ -20,11 +20,13 @@ vla_policy/le-wm/environment_v*.json
 vla_policy/le-wm/requirements_frozen.txt
 vla_policy/le-wm/requirements_frozen_v*.txt
 vla_policy/le-wm/eval_renders_chunking
+pipeline/8.start_robot_client/logs
+pipeline/8.start_robot_client/*.log
+datasets
 outputs
 real_world/*
 scripts/logs
 results
-# 💡 强烈建议加上这些全局通配符（一劳永逸，防止以后其它模型再搞偷袭）
 *.pt
 *.pth
 *.ckpt

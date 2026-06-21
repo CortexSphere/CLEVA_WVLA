@@ -37,7 +37,7 @@ uv pip install urdf_parser_py
 > uv pip uninstall torch torchvision torchaudio
 > uv pip install --pre torch torchvision torchaudio -i https://mirrors.aliyun.com/pypi/simple --extra-index-url https://download.pytorch.org/whl/cu130
 > uv pip install datasets==3.6.0
-> 
+> uv pip install transformers==4.53.2
 > ```
 > 
 > 
@@ -112,7 +112,7 @@ pip install -r requirements.txt
 pip install flash-attn==2.7.4.post1 --no-build-isolation
 
 # DexLatent 降维环境
-cd ../DexLatent
+cd vla_policy/DexLatent
 uv sync
 
 ```
@@ -245,8 +245,8 @@ TrainConfig(
 ```bash
 # 默认训练 (单节点单卡--需lora)
 bash pipeline/6.vla_train/train_openpi.sh \
-    --config "cleva2_fr_gripper" \
-    --exp_name "cleva2_fr_gripper" \
+    --config "cleva_fr_gripper" \
+    --exp_name "cleva_fr_gripper" \
     --nproc 1
 
 # 扩展用法：多卡数据并行训练
@@ -262,7 +262,7 @@ bash pipeline/6.vla_train/train_openpi.sh \
 # 启动 cleva 任务
 bash pipeline/7.start_vla_server/start_vla_server.sh \
     --config "cleva_fr_gripper" \
-    --ckpt_dir "/data/yuchen/ckpt/pi05/new_task/cleva/18000" \
+    --ckpt_dir "/data/yuchen/ckpt/pi05/new_task/cleva/22000" \
     --port 2221
 
 # 扩展用法：启动包含 LeWM 加成的策略
@@ -284,7 +284,7 @@ bash pipeline/8.start_robot_client/start_robot_client.sh \
     --arm_f_cut 3.0 \
     --headless True \
     --cfg_weight 1.5 \
-    --t5_emb_dir "/home/meituan/workspace/policy_env/vla_policy/ViVa/t5_embeddings/fr3_gripper"
+    --t5_emb_dir "/home/meituan/workspace/cleva_wvla/vla_policy/ViVa/t5_embeddings/fr3_gripper"
 
 # 扩展用法：更换任务、修改操作对象及降低 CFG 引导权重
 # bash pipeline/8.start_robot_client/start_robot_client.sh --task "task2" --obj "orange" --cfg_weight 1.2

@@ -283,12 +283,6 @@ class BaseModelConfig(abc.ABC):
             safetensors.torch.load_model(model, weight_path, strict=False)
             logger.info("Successfully loaded base weights for CLEVA_WVLA")
 
-        elif pytorch_class_name == "CLEVA_WVLA2":
-            from openpi.models_pytorch import cleva_wvla2
-            model = cleva_wvla2.CLEVA_WVLA(config=train_config.model)
-            safetensors.torch.load_model(model, weight_path, strict=False)
-            logger.info("Successfully loaded base weights for CLEVA_WVLA2")
-            
         else:
             from openpi.models_pytorch import pi0_pytorch
             model = pi0_pytorch.PI0Pytorch(config=train_config.model)
