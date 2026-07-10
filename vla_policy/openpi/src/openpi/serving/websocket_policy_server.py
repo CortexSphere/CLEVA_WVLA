@@ -57,7 +57,7 @@ class WebsocketPolicyServer:
                 noise = None
                 extra_kwargs = {}
                 
-                # 🌟 解析出字典结构，提取出透传参数池
+
                 if isinstance(data, dict) and 'obs' in data:
                     obs = data['obs']
                     noise = data.get('noise')
@@ -65,7 +65,7 @@ class WebsocketPolicyServer:
 
                 infer_time = time.monotonic()
                 
-                # 🌟 统一透传所有额外参数
+
                 action = self._policy.infer(
                     obs,
                     noise=noise,

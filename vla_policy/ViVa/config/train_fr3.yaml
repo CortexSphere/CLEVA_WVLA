@@ -6,11 +6,11 @@ common:
   video_width: 224
 
 dataset:
-  # 🌟 唯一的数据源，干干净净，绝对不会重复加载 16 遍！
+
   data_paths:
     - "/mnt/disk1/dataset/datasets_fr3_gripper/lerobot_format_rl"
 
-  # 🌟 直接指定 T5 存放的目录，训练脚本会自动按数字顺序扫描里面的 .pt 文件
+
   t5_embedding_dir: "/home/cyc/workspace/ViVa/t5_embeddings/fr3_gripper"
 
   compute_state_stats: true

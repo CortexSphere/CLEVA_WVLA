@@ -68,13 +68,13 @@ class CustomEpisodeDataset(Dataset):
         self.state_min = torch.tensor(state_stats['state_min'], dtype=torch.float32)
         self.state_max = torch.tensor(state_stats['state_max'], dtype=torch.float32)
 
-        # 1. 扫描数据帧目录
+
         self.data_dir = os.path.join(episode_dir, "data")
         frame_dirs = [d for d in os.listdir(self.data_dir) if d.startswith("frame_")]
-        self.frame_dirs = sorted(frame_dirs) # 保证按 frame_000000 顺序
+        self.frame_dirs = sorted(frame_dirs)
         self.ep_len = len(self.frame_dirs)
         
-        # 2. 一次性将视频加载进内存 (极速推理的关键)
+
         logger.info(f"Loading MP4 frames into memory for fast batching...")
         rgb1_path = os.path.join(episode_dir, "video", "rgb1.mp4")
         rgb2_path = os.path.join(episode_dir, "video", "rgb2.mp4")
@@ -82,7 +82,7 @@ class CustomEpisodeDataset(Dataset):
         self.rgb1_frames = self._load_video(rgb1_path)
         self.rgb2_frames = self._load_video(rgb2_path)
         
-        # 安全校验：取最小值防止越界
+
         self.ep_len = min(self.ep_len, len(self.rgb1_frames), len(self.rgb2_frames))
         logger.info(f"Dataset ready! Total valid frames: {self.ep_len}")
 
@@ -98,25 +98,25 @@ class CustomEpisodeDataset(Dataset):
         return self.ep_len
 
     def __getitem__(self, idx):
-        # 1. 读 JSON 状态
+
         json_path = os.path.join(self.data_dir, self.frame_dirs[idx], "low_dim_data.json")
         with open(json_path, 'r') as f:
             data = json.load(f)
         
-        # 提取 robot_joints
+
         st = torch.tensor(data.get("robot_joints", [0.0]*7), dtype=torch.float32)
         
-        # 强制对齐到 14 维
+
         full_state = torch.zeros(14, dtype=torch.float32)
         dim = min(len(st), 14)
         full_state[:dim] = st[:dim]
         
-        # Min-Max 归一化到 [-1, 1]
+
         state = torch.clamp(full_state, self.state_min, self.state_max)
         state = (state - self.state_min) / (self.state_max - self.state_min + 1e-8)
         state = state * 2 - 1
 
-        # 2. 处理图像 (假设 rgb1=cam_high, rgb2=cam_right_wrist)
+
         if len(self.rgb2_frames) > idx:
             cam_high = process_image(self.rgb2_frames[idx], self.target_h, self.target_w)
         else:
@@ -127,7 +127,7 @@ class CustomEpisodeDataset(Dataset):
         else:
             cam_right = torch.zeros(3, self.target_h, self.target_w)
             
-        # 你的数据集可能没有左手相机，默认全 0
+
         cam_left = torch.zeros(3, self.target_h, self.target_w)
 
         return {
@@ -135,7 +135,7 @@ class CustomEpisodeDataset(Dataset):
             "cam_high": cam_high,
             "cam_left_wrist": cam_left,
             "cam_right_wrist": cam_right,
-            "original_frame": self.rgb1_frames[idx] # 用于最后画图
+            "original_frame": self.rgb1_frames[idx]
         }
 
 
@@ -268,7 +268,7 @@ def main():
         cam_left_b = batch['cam_left_wrist'].to(device, dtype=dtype)
         cam_right_b = batch['cam_right_wrist'].to(device, dtype=dtype)
         
-        # 保存原图用于渲染
+
         for f in batch['original_frame']:
             original_frames.append(f.numpy())
             
@@ -277,7 +277,7 @@ def main():
 
         output = model.predict_value(state_b, cam_left_b, cam_right_b, cam_high_b, t5_emb_b)
         
-        # [0, 1] 映射到 [-1, 0]
+
         batch_preds = output["value"].float().cpu().numpy() - 1.0
         predictions.extend(batch_preds)
 

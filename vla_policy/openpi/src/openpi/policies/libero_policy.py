@@ -14,7 +14,7 @@ def make_libero_example() -> dict:
         "observation/image": np.random.randint(256, size=(224, 224, 3), dtype=np.uint8),
         "observation/wrist_image": np.random.randint(256, size=(224, 224, 3), dtype=np.uint8),
         "prompt": "do something",
-        # 加入 dummy 的 prev_stage，确保图编译能捕捉到
+        # Add a dummy prev_stage for graph capture.
         "prev_stage": np.array([0], dtype=np.int64), 
     }
 

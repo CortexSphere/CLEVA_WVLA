@@ -14,7 +14,7 @@ def main() -> None:
     parser.add_argument("--save_dir", type=str, default=".")
     args = parser.parse_args()
 
-    # 初始化配置与加载模型
+
     config = TrainingConfig()
     hand_names = ["wuji_left", "wuji_right"]
     trainer = CrossEmbodimentTrainer(hand_names, config)
@@ -23,7 +23,7 @@ def main() -> None:
     payload = torch.load(ckpt_path, map_location="cpu")
     trainer.load_autoencoders_from_payload(payload)
 
-    # 读取 VLA 数据集
+
     dataset_dir = Path(args.dataset_dir).expanduser().resolve()
     frame_dirs = sorted(dataset_dir.glob("frame_*"))
 
@@ -46,11 +46,11 @@ def main() -> None:
     finger_names = ["Thumb", "Index", "Middle", "Ring", "Pinky"]
     joint_suffixes = ["Joint 1", "Joint 2", "Joint 3", "Joint 4"]
 
-    # 推理与绘图
+
     for hand_name in hand_names:
         qpos = qpos_dict[hand_name].to(config.device)
         
-        # 核心：由于 kinematics.py 已被修改，这里会直接使用 [-3.14, 3.14] 进行归一化
+
         qpos_norm = trainer.normalized_qpos(hand_name, qpos)
 
         with torch.no_grad():

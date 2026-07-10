@@ -9,7 +9,7 @@ export NCCL_P2P_DISABLE=1
 export NCCL_SHM_DISABLE=0
 export NCCL_CUMEM_ENABLE=0
 
-# 默认配置
+
 CONFIG_PATH="./config/train_fr3.yaml"
 CHECKPOINT_DIR="/mnt/disk1/checkpoint/viva_fr3_gripper"
 GPUS="0,1,2,3,4,5,6,7"
@@ -24,7 +24,7 @@ while [[ "$#" -gt 0 ]]; do
     esac
 done
 
-# 自动计算参与训练的 GPU 数量
+
 IFS=',' read -ra GPU_ARR <<< "$GPUS"
 NUM_GPUS=${#GPU_ARR[@]}
 
@@ -45,7 +45,7 @@ mkdir -p "$CHECKPOINT_DIR"
 
 tmux kill-session -t "$TMUX_SESSION" 2>/dev/null || true
 
-# 启动 Tmux 会话，挂载 accelerate launch
+
 tmux new-session -d -s "$TMUX_SESSION" bash -c "
 cd $SCRIPT_DIR && \
 CUDA_VISIBLE_DEVICES=$GPUS accelerate launch \

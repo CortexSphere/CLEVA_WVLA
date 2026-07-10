@@ -5,7 +5,7 @@ import datetime
 from pathlib import Path
 from torch.nn import functional as F
 
-# 引入官方依赖
+
 from HandLatent.model import CrossEmbodimentTrainer, TrainingConfig
 from vla_dataset import WujiRealDataset
 
@@ -13,7 +13,7 @@ class BoundedRandomTrainer(CrossEmbodimentTrainer):
     def __init__(self, hand_names, config, data_bounds):
         super().__init__(hand_names, config)
         
-        # 【核心魔法】：将 URDF 的物理极限，强行覆盖为你 VLA 真实数据的经验极限
+        # Parse URDF joint limits.
         for name in self.hand_names:
             model = self.hand_models[name]
             model._lower = data_bounds[name]["min"].to(self.config.device)
@@ -23,9 +23,9 @@ class BoundedRandomTrainer(CrossEmbodimentTrainer):
         self.optimizer.zero_grad()
         device = self.config.device
         
-        # 【重要】：直接调用官方的 _sample_qpos() 生成 [-1, 1] 的均匀分布随机数据
-        # 由于我们在 __init__ 中替换了 _lower 和 _upper，
-        # 这里的 [-1, 1] 在后续的解码和 FK 计算中，会自动等价于 VLA 数据的真实上下界
+
+
+
         batch_qpos = self._sample_qpos()
 
         hand_recon_loss = torch.tensor(0.0, device=device)
@@ -34,23 +34,23 @@ class BoundedRandomTrainer(CrossEmbodimentTrainer):
         component_count = 0
 
         for name in self.hand_names:
-            # 获取纯随机生成的归一化关节角度
+
             hand_input = batch_qpos[name]
             _, qpos_hand_gt = self._split_qpos(name, hand_input)
             
-            # 1. 编码与解码
+
             latent_arm, latent_hand, _, qpos_hand_pred, hand_stats = self.autoencoders[name](hand_input)
             
-            # 2. 关节空间的 MSE Loss
+
             hand_recon_loss += F.mse_loss(qpos_hand_pred, qpos_hand_gt)
             
-            # 3. 任务空间的 FK Loss (核心精度保障)
-            # 这里的 forward 会自动使用我们覆盖后的 data_bounds 进行物理坐标系的计算
+
+
             tips_gt = self.hand_models[name].forward(qpos_hand_gt)
             tips_pred = self.hand_models[name].forward(qpos_hand_pred)
             hand_fk_loss += F.mse_loss(tips_pred, tips_gt)
             
-            # 4. KL 散度
+
             mean, logvar = hand_stats  
             kl_divergence = -0.5 * torch.sum(1 + logvar - mean.pow(2) - logvar.exp(), dim=1)
             kl_loss += kl_divergence.mean()
@@ -95,7 +95,7 @@ def main():
         learning_rate=2e-3 
     )
 
-    # 1. 预加载数据集，仅为了计算极值边界（计算完就可以不管真实数据了）
+
     print("Pre-loading dataset strictly to calculate exact physical boundaries...")
     dataset = WujiRealDataset(args.dataset_dir)
     if dataset.total_frames == 0:
@@ -114,7 +114,7 @@ def main():
         }
     }
     
-    # 释放数据集占用内存（可选，因为后续不再使用 DataLoader）
+
     del dataset 
 
     trainer = BoundedRandomTrainer(hand_names, config, data_bounds)
@@ -122,14 +122,14 @@ def main():
     trainer.checkpoint_dir = os.path.join("Checkpoints", f"VLA_RandomBounded_{timestamp}")
     os.makedirs(trainer.checkpoint_dir, exist_ok=True)
     
-    # 保存 Bounds，方便后续在推理和 openpi policy 中使用
+
     torch.save(data_bounds, os.path.join(trainer.checkpoint_dir, "dataset_bounds.pt"))
 
-    # 2. 直接开始无 DataLoader 的纯随机采样极速训练
+
     print(f"\nStarting Random Sampling Training (bounded by VLA data) for {args.train_steps} steps...")
     for step_index in range(args.train_steps):
         
-        # 无需从迭代器取真实 batch，全部交给内部的 _sample_qpos 生成
+
         metrics = trainer.step()
         
         if step_index % 10 == 0:

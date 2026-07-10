@@ -6,7 +6,7 @@ from pathlib import Path
 from torch.nn import functional as F
 from torch.utils.data import DataLoader
 
-# 引入官方依赖
+
 from HandLatent.model import CrossEmbodimentTrainer, TrainingConfig
 from vla_dataset import WujiRealDataset
 
@@ -30,28 +30,28 @@ class VLAOfficialTrainer(CrossEmbodimentTrainer):
             qpos_inputs[hand_name] = self.lossless_normalize(hand_name, real_raw)
 
         hand_recon_loss = torch.tensor(0.0, device=device)
-        hand_fk_loss = torch.tensor(0.0, device=device) # 新增：指尖空间损失
+        hand_fk_loss = torch.tensor(0.0, device=device)
         kl_loss = torch.tensor(0.0, device=device)
         component_count = 0
 
-        # 直接遍历每只手，自己算自己的，互不干扰
+
         for name in self.hand_names:
             hand_input = qpos_inputs[name]
             _, qpos_hand_gt = self._split_qpos(name, hand_input)
             
-            # 1. 编码与解码
+
             latent_arm, latent_hand, _, qpos_hand_pred, hand_stats = self.autoencoders[name](hand_input)
             
-            # 2. 关节空间的 MSE Loss
+
             hand_recon_loss += F.mse_loss(qpos_hand_pred, qpos_hand_gt)
             
-            # 3. 任务空间的 FK Loss (核心精度保障！)
-            # 利用现有的 FK 模型，把 20 维角度映射到指尖的三维坐标
+
+
             tips_gt = self.hand_models[name].forward(qpos_hand_gt)
             tips_pred = self.hand_models[name].forward(qpos_hand_pred)
             hand_fk_loss += F.mse_loss(tips_pred, tips_gt)
             
-            # 4. KL 散度
+
             mean, logvar = hand_stats  
             kl_divergence = -0.5 * torch.sum(1 + logvar - mean.pow(2) - logvar.exp(), dim=1)
             kl_loss += kl_divergence.mean()
@@ -61,7 +61,7 @@ class VLAOfficialTrainer(CrossEmbodimentTrainer):
         hand_fk_loss = hand_fk_loss / len(self.hand_names)
         kl_loss = kl_loss / component_count if component_count > 0 else torch.tensor(0.0, device=device)
 
-        # 损失汇总（利用 lambda_fk 平衡任务空间与关节空间的权重）
+
         lambda_fk = 100.0 
         self.config.lambda_kl = 0.001
         total_loss = (
@@ -88,7 +88,7 @@ def main():
     parser.add_argument("--batch_size", type=int, default=1024)
     args = parser.parse_args()
 
-    # 默认同时加载左右手
+
     hand_names = ["wuji_left", "wuji_right"]
     
     config = TrainingConfig(
@@ -121,10 +121,10 @@ def main():
     trainer.checkpoint_dir = os.path.join("Checkpoints", f"VLA_OfficialLoss_{timestamp}")
     os.makedirs(trainer.checkpoint_dir, exist_ok=True)
     
-    # 保存 Bounds
+
     torch.save(data_bounds, os.path.join(trainer.checkpoint_dir, "dataset_bounds.pt"))
 
-    # 【修改】：已经彻底移除了跨本体 Pinch Loss，因此无需再初始化非常耗时的 Pinch 模板矩阵
+    # Cross-body pinch loss was removed; skip expensive pinch templates.
     # trainer._cache_pinch_templates()
 
     drop_last_flag = dataset.total_frames > args.batch_size
@@ -141,7 +141,7 @@ def main():
         metrics = trainer.vla_official_step(real_batch)
         
         if step_index % 10 == 0:
-            # 【修改】：匹配了 vla_official_step 返回的新字典键值对
+
             print(
                 f"Step {step_index:05d} | "
                 f"total={metrics['loss_total']:.4f} "

@@ -44,7 +44,7 @@ class VivaDataset(Dataset):
         if task_configs is not None:
             all_data_paths = []
             self._subdataset_to_task_id = {}
-            seen_paths = set()  # 🌟 修复：加入去重集合，阻止同一数据集被冗余加载16次
+            seen_paths = set()
             sub_ds_counter = 0
             for task_idx, tc in enumerate(task_configs):
                 for dp in tc['data_paths']:
@@ -60,7 +60,7 @@ class VivaDataset(Dataset):
             if data_paths is None:
                 raise ValueError("Either data_paths or task_configs must be provided")
 
-        # 🌟 动态维度兼容：根据统计文件自动获取维度
+
         if state_stats is not None:
             self.state_min = torch.tensor(state_stats['state_min'], dtype=torch.float32)
             self.state_max = torch.tensor(state_stats['state_max'], dtype=torch.float32)
@@ -135,11 +135,11 @@ class VivaDataset(Dataset):
         import io
         from PIL import Image
         
-        # 🌟 兼容 HuggingFace 的字典格式
+
         if isinstance(img, dict) and 'bytes' in img:
             img = img['bytes']
             
-        # 🌟 将二进制 Bytes 实时解码为 PIL Image
+
         if isinstance(img, bytes):
             img = Image.open(io.BytesIO(img)).convert('RGB')
             
@@ -178,10 +178,10 @@ class VivaDataset(Dataset):
         return state_normalized * 2 - 1
 
     def _load_state(self, sample) -> torch.Tensor:
-        # 🌟 兼容 LIBERO (state) 和 LeRobot (observation.state)
+
         state_raw = sample.get('observation.state', sample.get('state', None))
         
-        # 强制初始化动态维度 0 向量
+
         full_state = torch.zeros(self.state_dim, dtype=torch.float32)
         
         if state_raw is not None:
@@ -190,7 +190,7 @@ class VivaDataset(Dataset):
             else:
                 st = torch.tensor(state_raw, dtype=torch.float32)
             
-            # 严格对齐：直接赋值，如果越界则原生报错
+
             full_state[:] = st[:]
             
             return self._normalize_state(full_state)
@@ -243,15 +243,15 @@ class VivaDataset(Dataset):
                 
                 value_normalized = value
             else:
-                # 自动为 libero 计算倒数进度，并映射到 [-1, 1] 供 Diffusion 模型使用
+
                 value = self._compute_value(frame_index, episode_length) 
                 value_normalized = (value * 2.0) - 1.0
             
-            # 🌟 任务 ID 获取（兼容 LIBERO / LeRobot V2 原生的 task_index）
+
             if 'task_index' in sample:
                 task_id = sample['task_index'].item() if isinstance(sample['task_index'], torch.Tensor) else sample['task_index']
                 
-                # [DEBUG-PRINT] 仅在前 10 次高频访问时，打印从 sample 里直接拿到的 id
+
                 # if not hasattr(self, '_debug_cnt_sample'): self._debug_cnt_sample = 0
                 # if self._debug_cnt_sample < 10:
                 #     logger.info(f"[DEBUG-DATA-HIT] Success! Found 'task_index' inside sample dict directly. task_id: {task_id}")
@@ -259,7 +259,7 @@ class VivaDataset(Dataset):
             else:
                 task_id = self._subdataset_to_task_id[sub_ds_idx] if self._subdataset_to_task_id else 0
                 
-                # [DEBUG-PRINT] 触发 fallback 逻辑时的警告和变化监控
+
                 if not hasattr(self, '_debug_cnt_fallback'): self._debug_cnt_fallback = 0
                 if not hasattr(self, '_last_seen_task_id'): self._last_seen_task_id = -1
                 
@@ -267,7 +267,7 @@ class VivaDataset(Dataset):
                     logger.warning(f"[DEBUG-DATA-MISS] 'task_index' is MISSING in sample! Falling back to dataset_map. assigned task_id: {task_id}")
                     self._debug_cnt_fallback += 1
                 
-                # 动态监控：如果在降级期间 Task ID 发生了任何真正的改变，打印出来
+
                 if task_id != self._last_seen_task_id and self._last_seen_task_id != -1:
                     logger.info(f"[DEBUG-DATA-CHANGE] fallback task_id changed from {self._last_seen_task_id} to {task_id}")
                 self._last_seen_task_id = task_id
@@ -327,10 +327,10 @@ def compute_dataset_state_stats(data_paths):
     dataset = load_dataset(configs)
 
     all_states = []
-    # 🌟 加入 tqdm 进度条，这样你就能清楚地看到它在一帧帧计算极值，不再是“假死”
+
     for i in tqdm(range(len(dataset)), desc="Computing State Stats", dynamic_ncols=True):
         sample = dataset[i]
-        # 🌟 兼容获取 state
+
         state_raw = sample.get('observation.state', sample.get('state', None))
         if state_raw is not None:
             if isinstance(state_raw, torch.Tensor):
@@ -338,7 +338,7 @@ def compute_dataset_state_stats(data_paths):
             else:
                 st = np.array(state_raw, dtype=np.float32)
             
-            # 🌟 自适应维度拓扑：抛弃硬编码，直接按真实维度装入列表
+
             all_states.append(st)
 
     if not all_states:

@@ -1,6 +1,6 @@
 
 dataset:
-  # num_steps 自动根据模型预测的步数和历史步数计算
+
   num_steps: ${eval:'${wm.num_preds} + ${wm.history_size}'}
 
   frameskip: 1 
@@ -8,8 +8,8 @@ dataset:
   name: fr3_gripper 
 
   keys_to_load:
-    - pixels_global  # 替换原来的 pixels
-    - pixels_wrist   # 新增
+    - pixels_global
+    - pixels_wrist
     - action
     - state
     - value       

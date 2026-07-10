@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 
 # ==========================================
-# 0. 数学逆向解码引擎 
+
 # ==========================================
 def decode_norm_to_true_physical(norm_val: float, c_fail: float) -> float:
     symlog_min = -float(np.log(c_fail + 1.0))
@@ -185,7 +185,7 @@ def infer_and_annotate_episode(
             predictions.append(norm_val)                 
             model_predictions.append(true_physical_val)  
 
-    # 写入 Parquet 
+
     parquet_path = get_parquet_path(dataset, sub_ds_idx, episode_index)
     table = pq.read_table(str(parquet_path))
     num_rows = table.num_rows
@@ -201,7 +201,7 @@ def infer_and_annotate_episode(
             col_idx = existing_cols.index(col_name)
             table = table.remove_column(col_idx)
 
-    # 🌟 覆盖之前塞入的 Dummy 数据，填入真实的模型预测值
+
     table = table.append_column('prediction', pa.array(predictions, type=pa.float64()))
     table = table.append_column('model_prediction', pa.array(model_predictions, type=pa.float64()))
     pq.write_table(table, str(parquet_path))
@@ -218,7 +218,7 @@ def main():
     parser.add_argument("--t5_embedding_dir", type=str, default=None)
     parser.add_argument("--num_inference_steps", type=int, default=1)
     parser.add_argument("--infer_batch_size", type=int, default=16)
-    parser.add_argument("--num_workers", type=int, default=0) # 强制单线程防死锁
+    parser.add_argument("--num_workers", type=int, default=0)
     parser.add_argument("--task_c_fails", type=str, default="{}")
     parser.add_argument("--default_c_fail", type=float, default=2500.0)
     parser.add_argument("--state_txt", type=str, default=None)
@@ -246,15 +246,15 @@ def main():
             needs_inference = False
 
             if 'prediction' not in schema.names or 'model_prediction' not in schema.names:
-                # 情况 A：根本没有这些列
+
                 needs_padding = True
                 needs_inference = True
             else:
-                # 🌟 核心突破：情况 B：有这些列，但是不是我们刚才塞的假数据 0.0？
-                # 极速读取单列进行验证
+
+
                 pred_col = pq.read_table(pq_path, columns=['prediction']).column('prediction').to_numpy()
                 if len(pred_col) > 0 and np.all(pred_col == 0.0):
-                    # 如果一整个视频的预测值全都是绝对的 0.0，说明这就是假数据！
+
                     needs_inference = True
 
             if needs_inference:
@@ -288,7 +288,7 @@ def main():
         return
 
     # ========================================================================
-    # 正常流程启动：现在 HF Datasets 看到的是 100% 完美的 1200 个对齐文件！
+
     # ========================================================================
     task_c_fails = {}
     try:
@@ -299,7 +299,7 @@ def main():
     
     state_stats = load_state_txt(args.state_txt) if args.state_txt and os.path.exists(args.state_txt) else None
 
-    # 此处加载 HF Datasets 将绝对不会发生错位崩溃！
+
     temp_dataset = VivaDataset(
         data_paths=args.data_path,
         video_height=config.common.video_height,
@@ -310,7 +310,7 @@ def main():
     )
     full_episode_table = build_episode_table(temp_dataset)
     
-    # 利用刚刚记录的路径，精准筛选出那 9 个目标
+
     missing_episodes = []
     for ep in full_episode_table:
         ep_path = os.path.abspath(get_parquet_path(temp_dataset, ep["sub_ds_idx"], ep["episode_index"]))
@@ -352,7 +352,7 @@ def main():
                 task_c_fails=task_c_fails,
                 default_c_fail=args.default_c_fail,
                 infer_batch_size=args.infer_batch_size,
-                num_workers=0,  # 🌟 强制 0 防卡死
+                num_workers=0,
                 device=device,
                 num_inference_steps=args.num_inference_steps,
             )

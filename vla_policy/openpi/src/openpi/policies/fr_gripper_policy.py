@@ -27,7 +27,7 @@ class FR3GripperInputs(transforms.DataTransformFn):
     model_type: _model.ModelType
 
     def __call__(self, data: dict) -> dict:
-        # 这里的键名已经被 RepackTransform 映射为基础名
+
         base_image = _parse_image(data["image"])
         wrist_image = _parse_image(data["wrist_image"])
 
@@ -36,7 +36,7 @@ class FR3GripperInputs(transforms.DataTransformFn):
             "image": {
                 "base_0_rgb": base_image,
                 "left_wrist_0_rgb": wrist_image,
-                "right_wrist_0_rgb": np.zeros_like(base_image), # 补齐占位
+                "right_wrist_0_rgb": np.zeros_like(base_image),
             },
             "image_mask": {
                 "base_0_rgb": np.True_,
@@ -65,19 +65,19 @@ class FR3GripperInputs(transforms.DataTransformFn):
 @dataclasses.dataclass(frozen=True)
 class FR3GripperOutputs(transforms.DataTransformFn):
     def __call__(self, data: dict) -> dict:
-        # FR3 是 7 自由度 (6关节 + 1关节夹爪)
+
         outputs = {"actions": np.asarray(data["actions"][:, :7])}
         
-        # 🌟 核心修改：透传我们要用来做可视化的底层决策数据
+
         for key in ["action_candidates", "trajectory_values", "best_candidate_idx"]:
             if key in data:
-                # 对候选动作也做同样的维度截断，保持数据一致性
+
                 if key == "action_candidates":
                     outputs[key] = np.asarray(data[key][..., :7])
                 else:
                     outputs[key] = data[key]
                     
-        # 顺便把原本可能被过滤掉的 state 也带上，这通常是个好习惯
+
         if "state" in data:
             outputs["state"] = data["state"]
             

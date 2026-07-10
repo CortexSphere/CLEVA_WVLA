@@ -153,7 +153,7 @@ class VivaTrainer:
             
             for i in range(B):
                 tid = int(task_ids[i].item())
-                # 🌟 去除越界保护，遵循原生报错
+
                 emb = self.t5_embeddings[tid]
                 if emb is None:
                     emb = torch.zeros(4, 4096)

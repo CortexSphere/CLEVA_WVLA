@@ -415,12 +415,12 @@ def train_loop(config: _config.TrainConfig):
         model = openpi.models_pytorch.lewm_pi0_pytorch.LeWMPI0Pytorch(model_cfg).to(device)
         if is_main:
             logging.info(f"🧠 [Architecture] Initialized LeWMPI0Pytorch model with Physical Dynamics Engine.")
-    # 🌟 新增路由：LeWMPI06Pytorch
+
     elif model_class_name == "LeWMPI06Pytorch":
         model = openpi.models_pytorch.lewm_pi06_pytorch.LeWMPI06Pytorch(model_cfg).to(device)
         if is_main:
             logging.info(f"🧠 [Architecture] Initialized LeWMPI06Pytorch (RECAP + Physical Distillation).")
-    # 🌟 新增路由：LaVaVLA
+
     elif model_class_name == "CLEVA_WVLA":
         model = openpi.models_pytorch.cleva_wvla.CLEVA_WVLA(model_cfg).to(device)
         if is_main:
@@ -433,7 +433,7 @@ def train_loop(config: _config.TrainConfig):
     # ============================================================
     # 🌟 Log LeWM-specific parameters (norm stats & distill weights)
     # ============================================================
-    # 将新的含有 LeWM 引擎的类加入 tuple 统一判定
+
     lewm_classes = (
         openpi.models_pytorch.lewm_pi0_pytorch.LeWMPI0Pytorch,
         openpi.models_pytorch.lewm_pi06_pytorch.LeWMPI06Pytorch,
@@ -472,7 +472,7 @@ def train_loop(config: _config.TrainConfig):
         # Distillation loss weights & Value loss weights
         w_traj = getattr(lewm_model.config, "distill_traj_weight", 0.05)
         w_td = getattr(lewm_model.config, "distill_td_weight", 0.05)
-        w_val = getattr(lewm_model.config, "value_loss_weight", 0.0) # 仅 LaVaVLA 有非零值
+        w_val = getattr(lewm_model.config, "value_loss_weight", 0.0)
         
         log_msg = f"Distill weights: traj={w_traj}, td={w_td}"
         wandb_dict = {
@@ -531,7 +531,7 @@ def train_loop(config: _config.TrainConfig):
         trainable = True
         name_lower = name.lower()
 
-        # 根据参数名前缀区分模块
+
         is_vlm = name.startswith("paligemma_with_expert.paligemma")
         is_expert = name.startswith("paligemma_with_expert.action_expert")
 
@@ -542,7 +542,7 @@ def train_loop(config: _config.TrainConfig):
             trainable = False
             debug_counts["expert_frozen"] += 1
 
-        # 绝对白名单
+
         if "value_head" in name_lower or "text_pma_pooler" in name_lower:
             trainable = True
 
@@ -565,25 +565,25 @@ def train_loop(config: _config.TrainConfig):
         logging.info(f"   VLM frozen: {debug_counts['vlm_frozen']}, Expert frozen: {debug_counts['expert_frozen']}")
         
     # =========================================================================
-    # 🌟 核心修改 1：优雅的参数路由分发 (Parameter Routing)
+
     # =========================================================================
     backbone_params = []
     value_head_params = []
     
-    # 如果你在 config 中定义了 value_lr_multiplier，就会读取它；否则默认放大 10 倍
+    # Use value_lr_multiplier when configured.
     value_lr_multiplier = getattr(model_cfg, "value_lr_multiplier", 10.0)
     
     for name, param in model.named_parameters():
         if not param.requires_grad:
             continue
             
-        # 拦截新加的随机初始化（From Scratch）的旁路模块
+
         if "value_head" in name or "text_pma_pooler" in name:
             value_head_params.append(param)
         else:
             backbone_params.append(param)
             
-    # 构建分组字典
+
     param_groups = [
         {"params": backbone_params, "lr_multiplier": 1.0}
     ]
@@ -663,9 +663,9 @@ def train_loop(config: _config.TrainConfig):
 
             current_base_lr = lr_schedule(global_step)
             for pg in optim.param_groups:
-                # 获取该组专属的乘子（没有的话默认为 1.0）
+
                 multiplier = pg.get("lr_multiplier", 1.0)
-                # 计算出它真正的学习率
+
                 pg["lr"] = current_base_lr * multiplier
 
             outputs = model(observation, actions)
@@ -701,7 +701,7 @@ def train_loop(config: _config.TrainConfig):
                 avg_fm = sum(info.get("fm_loss", 0) for info in infos) / len(infos)
                 avg_traj_loss = sum(info.get("distill_traj_loss", 0) for info in infos) / len(infos)
                 avg_td_loss = sum(info.get("distill_td_loss", 0) for info in infos) / len(infos)
-                avg_value_loss = sum(info.get("value_loss", 0) for info in infos) / len(infos) # 🌟 解析新模型的 Value Loss
+                avg_value_loss = sum(info.get("value_loss", 0) for info in infos) / len(infos) # Parse the value loss reported by the new model.
                 avg_cos_sim = sum(info.get("distill_cos_sim", 0) for info in infos) / len(infos)
                 avg_stage = sum(info.get("stage_loss", 0) for info in infos) / len(infos)
 

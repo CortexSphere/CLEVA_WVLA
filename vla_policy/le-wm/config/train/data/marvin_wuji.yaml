@@ -14,5 +14,5 @@ dataset:
     - action
     - state
 
-# 记得修改保存统计量的路径，防止覆盖 fr3 的数据
+
 action_stats_save_dir: /home/meituan/workspace/LaVa-VLA/vla_policy/le-wm/checkpoints/marvin_wuji_home/lewm_stats

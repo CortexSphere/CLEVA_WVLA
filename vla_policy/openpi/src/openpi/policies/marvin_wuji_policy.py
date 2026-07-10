@@ -73,26 +73,26 @@ class MarvinWujiInputs(transforms.DataTransformFn):
             if not is_batch:
                 raw_array = raw_array[np.newaxis, :]
                 
-            # 严格按照物理硬件顺序 [左臂, 右臂, 左手, 右手] 提取数据
+
             left_arm = raw_array[:, 0:7]
             right_arm = raw_array[:, 7:14]
             left_hand = torch.as_tensor(raw_array[:, 14:34], dtype=torch.float32)
             right_hand = torch.as_tensor(raw_array[:, 34:54], dtype=torch.float32)
             
-            # 左手归一化与编码 (9维)
+
             d_min_l, d_max_l = bounds["wuji_left"]["min"], bounds["wuji_left"]["max"]
             lh_norm = (left_hand - d_min_l) / (d_max_l - d_min_l) * 2.0 - 1.0
             with torch.no_grad():
                 _, lh_latent, _ = autoencoders["wuji_left"].encode(lh_norm)
             
-            # 右手归一化与编码 (9维)
+
             d_min_r, d_max_r = bounds["wuji_right"]["min"], bounds["wuji_right"]["max"]
             rh_norm = (right_hand - d_min_r) / (d_max_r - d_min_r) * 2.0 - 1.0
             with torch.no_grad():
                 _, rh_latent, _ = autoencoders["wuji_right"].encode(rh_norm)
                 
-            # 组装 32 维潜空间 (保持 [左臂, 左手潜, 右臂, 右手潜] 结构)
-            # 这样 config.py 中的 Delta 掩码 (0:7, 16:23) 依然完美生效！
+
+
             encoded = np.concatenate([left_arm, lh_latent.numpy(), right_arm, rh_latent.numpy()], axis=1)
             return encoded[0] if not is_batch else encoded
 
@@ -121,25 +121,25 @@ class MarvinWujiOutputs(transforms.DataTransformFn):
             if not is_batch:
                 latent_array = latent_array[np.newaxis, :]
                 
-            # 拆解 32 维潜空间 [左臂, 左手潜, 右臂, 右手潜]
+
             left_arm = latent_array[:, 0:7]
             lh_latent = torch.as_tensor(latent_array[:, 7:16], dtype=torch.float32)
             right_arm = latent_array[:, 16:23]
             rh_latent = torch.as_tensor(latent_array[:, 23:32], dtype=torch.float32)
             
-            # 左手解码 (20维)
+
             with torch.no_grad():
                 lh_norm = autoencoders["wuji_left"].hand_decoder(lh_latent)
             d_min_l, d_max_l = bounds["wuji_left"]["min"], bounds["wuji_left"]["max"]
             left_hand = (lh_norm + 1.0) / 2.0 * (d_max_l - d_min_l) + d_min_l
             
-            # 右手解码 (20维)
+
             with torch.no_grad():
                 rh_norm = autoencoders["wuji_right"].hand_decoder(rh_latent)
             d_min_r, d_max_r = bounds["wuji_right"]["min"], bounds["wuji_right"]["max"]
             right_hand = (rh_norm + 1.0) / 2.0 * (d_max_r - d_min_r) + d_min_r
             
-            # 解码后，严格组装回物理硬件顺序 [左臂, 右臂, 左手, 右手]
+
             decoded = np.concatenate([left_arm, right_arm, left_hand.numpy(), right_hand.numpy()], axis=1)
             return decoded[0] if not is_batch else decoded
             

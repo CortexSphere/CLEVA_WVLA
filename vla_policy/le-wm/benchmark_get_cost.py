@@ -12,7 +12,7 @@ def parse_args():
     parser.add_argument("--num_candidates", type=int, default=16, help="N (或 S): MPC 生成的候选动作数量")
     parser.add_argument("--history_size", type=int, default=1, help="H: 输入的历史观测帧数")
     parser.add_argument("--act_dim", type=int, default=7, help="动作空间维度")
-    # 核心：测试不同的推演步数，看耗时是线性增长还是指数爆炸
+
     parser.add_argument("--chunk_sizes", type=int, nargs="+", default=[5, 10, 20, 30, 40, 50], help="测试的未来推演步数")
     parser.add_argument("--num_warmup", type=int, default=3, help="预热次数 (消除 CUDA 初始化开销)")
     parser.add_argument("--num_trials", type=int, default=10, help="正式测速次数，取平均值")
@@ -28,39 +28,39 @@ def benchmark_get_cost():
     model = torch.load(args.ckpt_path, map_location=device, weights_only=False)
     model.eval()
 
-    # 如果有特定参数被冻结，确保都在 eval 模式
+
     for param in model.parameters():
         param.requires_grad = False
 
     print(f"📊 [Config] B={args.batch_size}, Candidates(N)={args.num_candidates}, History(H)={args.history_size}")
     
-    # 准备输出表格
+
     table = PrettyTable()
     table.field_names = ["Chunk Size (Future Steps)", "Total Steps (H+T)", "Avg Latency (ms)", "Max Latency (ms)", "TPS (Steps/sec)"]
 
     for chunk_size in args.chunk_sizes:
         total_steps = args.history_size + chunk_size
         
-        # 1. 构造 Dummy Info Dict (模拟真实的 5维输入格式 B, H, C, H, W)
+
         info_dict = {
             "pixels_global": torch.randn(args.batch_size, 1, args.history_size, 3, 224, 224, device=device),
             "pixels_wrist": torch.randn(args.batch_size, 1, args.history_size, 3, 224, 224, device=device),
-            "prompt_emb": torch.randn(args.batch_size, 4096, device=device) # 模拟 T5/Gemma 语言指令
+            "prompt_emb": torch.randn(args.batch_size, 4096, device=device)
         }
         
-        # 2. 构造候选动作 Tensor (B, N, Total_Steps, Act_Dim)
+
         action_candidates = torch.randn(args.batch_size, args.num_candidates, total_steps, args.act_dim, device=device)
         
-        # 3. CUDA 预热阶段 (非常重要)
+
         print(f"🔥 Warming up for Chunk Size: {chunk_size}...")
         for _ in range(args.num_warmup):
-            # 必须深拷贝字典，因为内部 rollout 可能会 inplace 修改
+
             dummy_info = {k: v.clone() for k, v in info_dict.items()}
             _ = model.get_cost(dummy_info, action_candidates)
             if device == "cuda":
                 torch.cuda.synchronize()
 
-        # 4. 正式测速阶段
+
         latencies = []
         for _ in range(args.num_trials):
             dummy_info = {k: v.clone() for k, v in info_dict.items()}
@@ -76,7 +76,7 @@ def benchmark_get_cost():
                 torch.cuda.synchronize()
                 
             end_time = time.perf_counter()
-            latencies.append((end_time - start_time) * 1000.0) # 转换为毫秒 (ms)
+            latencies.append((end_time - start_time) * 1000.0)
 
         avg_latency = np.mean(latencies)
         max_latency = np.max(latencies)

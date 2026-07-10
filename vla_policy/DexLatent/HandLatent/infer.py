@@ -343,7 +343,7 @@ def main() -> None:
     parser.add_argument("--dataset_dir", type=str, required=True, help="Path to episode data folder (e.g. .../episode_1/data/)")
     args = parser.parse_args()
 
-    # 1. 初始化配置与加载模型
+
     config = TrainingConfig()
     hand_names = ["wuji_left", "wuji_right"]
     trainer = CrossEmbodimentTrainer(hand_names, config)
@@ -352,12 +352,12 @@ def main() -> None:
     payload = torch.load(ckpt_path, map_location="cpu")
     trainer.load_autoencoders_from_payload(payload)
 
-    # 2. 启动 Rerun 记录
+
     recording_name = f"vla_dataset_replay"
     rr.init(recording_name, spawn=True)
     recording = rr.get_global_data_recording()
 
-    # 3. 读取 VLA 数据集
+
     dataset_dir = Path(args.dataset_dir).expanduser().resolve()
     frame_dirs = sorted(dataset_dir.glob("frame_*"))
     
@@ -376,7 +376,7 @@ def main() -> None:
         with open(json_path, "r") as f:
             data = json.load(f)
             joints = data["robot_joints"]
-            # 切片提取无极手的 20 维关节：左臂(0-6), 左手(7-26), 右臂(27-33), 右手(34-53)
+
             left_hand_qpos.append(joints[7:27])
             right_hand_qpos.append(joints[34:54])
             
@@ -385,19 +385,19 @@ def main() -> None:
         "wuji_right": torch.tensor(right_hand_qpos, dtype=torch.float32)
     }
 
-    # 为了在 Rerun 中不重叠，我们给“重构后的手”增加一个 Y 轴的平移偏移量
+
     offsets = {
         "wuji_left_original": np.array([0.0, 0.0, 0.0], dtype=np.float32),
-        "wuji_left_reconstructed": np.array([0.5, 0.0, 0.0], dtype=np.float32),  # 向X轴平移
-        "wuji_right_original": np.array([0.0, 0.5, 0.0], dtype=np.float32),      # 向Y轴平移
-        "wuji_right_reconstructed": np.array([0.5, 0.5, 0.0], dtype=np.float32)  # 向X和Y轴平移
+        "wuji_left_reconstructed": np.array([0.5, 0.0, 0.0], dtype=np.float32),
+        "wuji_right_original": np.array([0.0, 0.5, 0.0], dtype=np.float32),
+        "wuji_right_reconstructed": np.array([0.5, 0.5, 0.0], dtype=np.float32)
     }
 
-    # 4. 推理与可视化
+
     for hand_name in hand_names:
         qpos = qpos_dict[hand_name]
         
-        # 将原始弧度归一化到 [-1, 1] 供网络输入
+
         qpos_norm = trainer.normalized_qpos(hand_name, qpos).to(config.device)
         
         with torch.no_grad():
@@ -411,7 +411,7 @@ def main() -> None:
 
         print(f"[{hand_name}] Processed {num_frames} frames. Latent shape: {z_mu.shape}")
 
-        # 可视化 1：原始轨迹
+
         orig_prefix = f"{hand_name}_original"
         visualize_hand_motion(
             hand_name=hand_name,
@@ -422,7 +422,7 @@ def main() -> None:
             per_frame_root_offsets=np.repeat(offsets[orig_prefix].reshape(1,3), num_frames, axis=0)
         )
         
-        # 可视化 2：经过降维重构后的轨迹
+
         recon_prefix = f"{hand_name}_reconstructed"
         visualize_hand_motion(
             hand_name=hand_name,

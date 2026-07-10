@@ -3,7 +3,7 @@
 
 common:
   num_latent_frames: 7
-  # 🌟 已修改为匹配你原生数据的分辨率 (256x256 完美适配 16x16 的 Patch)
+
   video_height: 256
   video_width: 256
 
@@ -11,7 +11,7 @@ dataset:
   data_paths:
     - "/mnt/disk1/dataset/libero_plus"
 
-  # 🌟 LIBERO 40个任务完整映射
+
   tasks:
     - task_id: 0
       t5_embedding_path: "/mnt/ssd1/home/cyc/workspace/ViVa/t5_embeddings/libero_plus/libero_task_0.pt"

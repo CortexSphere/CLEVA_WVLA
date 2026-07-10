@@ -28,10 +28,10 @@ echo "=========================================="
 mkdir -p "$LOG_DIR"
 mkdir -p "$CHECKPOINT_DIR"
 
-# 杀掉可能存在的旧 session
+
 tmux kill-session -t "$TMUX_SESSION" 2>/dev/null || true
 
-# 在 Tmux 中启动训练
+
 tmux new-session -d -s "$TMUX_SESSION" bash -c "
 cd $SCRIPT_DIR && \
 CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 accelerate launch \

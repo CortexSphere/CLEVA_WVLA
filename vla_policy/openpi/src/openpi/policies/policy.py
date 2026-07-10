@@ -61,22 +61,22 @@ class Policy(BasePolicy):
         **rtc_kwargs  
     ) -> dict:  # type: ignore[misc]
         
-        # 🌟 拦截 CFG 参数
+
         uncond_prompt = rtc_kwargs.pop("uncond_prompt", None)
         cfg_weight = rtc_kwargs.pop("cfg_weight", 1.0)
         has_cfg = (uncond_prompt is not None)
         
-        # 处理主输入 (条件分支)
+
         inputs = jax.tree.map(lambda x: x, obs)
         inputs = self._input_transform(inputs)
         
-        # 处理无条件分支 (如果有 CFG)
+
         if has_cfg:
             uncond_obs = jax.tree.map(lambda x: x, obs)
             uncond_obs["prompt"] = uncond_prompt
             uncond_inputs = self._input_transform(uncond_obs)
 
-        # 批次维度转换与设备挂载
+
         if not self._is_pytorch_model:
             inputs = jax.tree.map(lambda x: jnp.asarray(x)[np.newaxis, ...], inputs)
             if has_cfg:
@@ -96,7 +96,7 @@ class Policy(BasePolicy):
                 noise = noise[None, ...]
             sample_kwargs["noise"] = noise
 
-        # 🌟 组装 CFG 引导对象传递给底层
+
         if has_cfg:
             sample_kwargs["observation_uncond"] = _model.Observation.from_dict(uncond_inputs)
             sample_kwargs["cfg_weight"] = cfg_weight
@@ -127,7 +127,7 @@ class Policy(BasePolicy):
             
         model_time = time.monotonic() - start_time
         
-        # 安全拆包底层模型返回的字典
+
         if isinstance(actions_out, dict):
             actions = actions_out["action"]
             action_candidates = actions_out.get("action_candidates")
@@ -144,12 +144,12 @@ class Policy(BasePolicy):
             "actions": actions, 
         }
         
-        # 挂载新增的数据特征
+
         if action_candidates is not None: outputs["action_candidates"] = action_candidates
         if traj_values is not None: outputs["trajectory_values"] = traj_values
         if best_idx is not None: outputs["best_candidate_idx"] = best_idx
 
-        # 转换 outputs 为 numpy
+
         if self._is_pytorch_model:
             outputs = jax.tree.map(
                 lambda x: np.asarray(x[0, ...].detach().to(torch.float32).cpu()), 

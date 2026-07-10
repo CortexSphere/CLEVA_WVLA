@@ -18,7 +18,7 @@ class FR3TaskDataset(Dataset):
                 raw_content = task_info["task"].strip()
                 content = " ".join(raw_content.split()) if raw_content else "A two-hand robot is performing a task with grippers."
                 
-                # 保存为 fr3_task_X.pt
+
                 save_pth = os.path.join(save_dir, f"fr3_task_{task_id}.pt")
                 self.data_list.append((content, save_pth))
 

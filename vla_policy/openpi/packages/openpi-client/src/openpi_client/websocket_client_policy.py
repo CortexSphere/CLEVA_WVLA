@@ -49,13 +49,13 @@ class WebsocketClientPolicy(_base_policy.BasePolicy):
         self, 
         obs: Dict, 
         noise: Optional[np.ndarray] = None, 
-        **kwargs  # 🌟 直接使用 **kwargs 兜住所有扩展参数 (prev_action_chunk, num_candidates, uncond_prompt, cfg_weight 等)
+        **kwargs
     ) -> Dict:
         data = {'obs': obs}
         if noise is not None:
             data['noise'] = noise
             
-        # 将所有额外参数统一打包至 'kwargs' 字典中透传
+
         if kwargs:
             data['kwargs'] = kwargs
             

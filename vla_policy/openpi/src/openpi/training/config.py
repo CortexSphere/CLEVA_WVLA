@@ -380,7 +380,7 @@ class LeRobotLiberoPlusDataConfig(LeRobotLiberoDataConfig):
         base_config = super().create(assets_dirs, model_config)
         return dataclasses.replace(base_config, repack_transforms=repack_transform)
 
-# 修改点：在字典中增加 "stage": "stage"
+
 @dataclasses.dataclass(frozen=True)
 class LeRobotLiberoPlusStagedDataConfig(LeRobotLiberoDataConfig):
     @override
@@ -412,7 +412,7 @@ class LeRobotFR3GripperDataConfig(DataConfigFactory):
     @override
     def create(self, assets_dirs: pathlib.Path, model_config: _model.BaseModelConfig) -> DataConfig:
 
-        # 1. 键名重映射 (Repack)
+
         repack_dict = {
             "image": "observation.images.main",
             "wrist_image": "observation.images.wrist",
@@ -427,17 +427,17 @@ class LeRobotFR3GripperDataConfig(DataConfigFactory):
 
         repack_inputs = [_transforms.RepackTransform(repack_dict)]
         
-        # 注入 T5 Prompt Embedding 转换器！
+        # Inject T5 prompt embeddings.
         if self.t5_emb_dir is not None:
             repack_inputs.append(_transforms.InjectT5PromptEmb(t5_emb_dir=self.t5_emb_dir))
         
-        # 在刚完成 Repack 且 indicator 还没被抛弃时，立即注入 Prompt！
+
         if self.use_advantage_prompt:
             repack_inputs.append(_transforms.InjectAdvantagePrompt(dropout_prob=0.3))
 
         repack_transform = _transforms.Group(inputs=repack_inputs)
 
-        # 2. 基础数据转换
+
         data_transforms = _transforms.Group(
             inputs=[fr_gripper_policy.FR3GripperInputs(model_type=model_config.model_type)],
             outputs=[fr_gripper_policy.FR3GripperOutputs()],
@@ -449,10 +449,10 @@ class LeRobotFR3GripperDataConfig(DataConfigFactory):
             outputs=[_transforms.AbsoluteActions(delta_action_mask)],
         )
 
-        # 3. 模型转换 (已还原纯净版)
+
         model_transforms = ModelTransformFactory(default_prompt=None)(model_config)
 
-        # 4. 返回组装好的 Config
+
         return dataclasses.replace(
             self.create_base_config(assets_dirs, model_config),
             repack_transforms=repack_transform,
@@ -470,7 +470,7 @@ class LeRobotMarvinWujiDataConfig(DataConfigFactory):
     @override
     def create(self, assets_dirs: pathlib.Path, model_config: _model.BaseModelConfig) -> DataConfig:
 
-        # 1. 重映射 LeRobot 数据集里的键名
+
         repack_transform = _transforms.Group(
             inputs=[
                 _transforms.RepackTransform(
@@ -486,7 +486,7 @@ class LeRobotMarvinWujiDataConfig(DataConfigFactory):
             ]
         )
 
-        # 2. 加载带 VAE 的编解码器
+
         data_transforms = _transforms.Group(
             inputs=[marvin_wuji_policy.MarvinWujiInputs(
                 model_type=model_config.model_type,
@@ -499,14 +499,14 @@ class LeRobotMarvinWujiDataConfig(DataConfigFactory):
             )],
         )
 
-        # 3. 极其重要：DeltaActions 设置
-        # 你的 32 维潜空间组成为：[左臂7维, 左手潜空间9维, 右臂7维, 右手潜空间9维]
-        # 根据经验，机器臂通常训练“增量Delta”，而夹爪/灵巧手倾向于直接输出“绝对量Absolute”
-        # 所以我们这里让 第 0~6 维 和 第 16~22 维 走 Delta 模式。
+
+
+
+
         mask_array = np.zeros(32, dtype=bool)
         mask_array[0:7] = True
         mask_array[16:23] = True
-        # Data Transforms 的 DeltaActions 需要元组或 numpy boolean 数组
+        # DeltaActions expects a tuple or NumPy boolean array.
         
         data_transforms = data_transforms.push(
             inputs=[_transforms.DeltaActions(tuple(mask_array.tolist()))],
@@ -1187,7 +1187,7 @@ _CONFIGS = [
         ),
         optimizer=_optimizer.AdamW(clip_gradient_norm=1.0),
         ema_decay=0.999,
-        # 权重路径根据你的服务器实际情况调整
+
         weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi05_base/params"),
         pytorch_weight_path="/mnt/disk1/checkpoint/pi05_torch",
         num_train_steps=30_000,
@@ -1220,7 +1220,7 @@ _CONFIGS = [
         ),
         optimizer=_optimizer.AdamW(clip_gradient_norm=1.0),
         ema_decay=0.999,
-        # 权重路径根据你的服务器实际情况调整
+
         weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi05_base/params"),
         pytorch_weight_path="/mnt/disk1/checkpoint/pi05_torch",
         num_train_steps=30_000,
@@ -1255,7 +1255,7 @@ _CONFIGS = [
         ),
         optimizer=_optimizer.AdamW(clip_gradient_norm=1.0),
         ema_decay=0.999,
-        # 权重路径根据你的服务器实际情况调整
+
         weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi05_base/params"),
         pytorch_weight_path="/mnt/disk1/checkpoint/pi05_torch",
         num_train_steps=30_000,
@@ -1284,7 +1284,7 @@ _CONFIGS = [
         ),
         optimizer=_optimizer.AdamW(clip_gradient_norm=1.0),
         ema_decay=0.999,
-        # 权重路径根据你的服务器实际情况调整
+
         weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi05_base/params"),
         pytorch_weight_path="/mnt/disk1/checkpoint/pi05_torch",
         num_train_steps=30_000,
@@ -1299,9 +1299,9 @@ _CONFIGS = [
             pytorch_model_class="pi0_pytorch" 
         ),
         data=LeRobotMarvinWujiDataConfig(  
-            repo_id="/mnt/disk1/dataset/datasets_marvin_wuji/lerobot_format_sft",  # 你的双臂双手数据集
+            repo_id="/mnt/disk1/dataset/datasets_marvin_wuji/lerobot_format_sft",
             base_config=DataConfig(prompt_from_task=True),
-            # 指定你训练好的 VAE 路径
+
             vae_ckpt_path="vla_policy/DexLatent/Checkpoints/VLA_OfficialLoss_20260607_163023/checkpoint_epoch_20000.pt",
             vae_bounds_path="vla_policy/DexLatent/Checkpoints/VLA_OfficialLoss_20260607_163023/dataset_bounds.pt",
         ),
@@ -1334,9 +1334,9 @@ _CONFIGS = [
             max_bptt_steps = 25,
         ),
         data=LeRobotMarvinWujiDataConfig(  
-            repo_id="/mnt/disk1/dataset/datasets_marvin_wuji/lerobot_format_sft",  # 你的双臂双手数据集
+            repo_id="/mnt/disk1/dataset/datasets_marvin_wuji/lerobot_format_sft",
             base_config=DataConfig(prompt_from_task=True),
-            # 指定你训练好的 VAE 路径
+
             vae_ckpt_path="vla_policy/DexLatent/Checkpoints/VLA_OfficialLoss_20260604_212138/checkpoint_epoch_20000.pt",
             vae_bounds_path="vla_policy/DexLatent/Checkpoints/VLA_OfficialLoss_20260604_212138/dataset_bounds.pt",
         ),
@@ -1349,7 +1349,7 @@ _CONFIGS = [
         ),
         optimizer=_optimizer.AdamW(clip_gradient_norm=1.0),
         ema_decay=0.999,
-        # 权重路径根据你的服务器实际情况调整
+
         weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi05_base/params"),
         pytorch_weight_path="/mnt/disk1/checkpoint/pi05_torch",
         num_train_steps=30_000,

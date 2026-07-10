@@ -6,12 +6,12 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-# 环境变量：解决部分服务器多卡通信问题
+
 export NCCL_P2P_DISABLE=1
 export NCCL_SHM_DISABLE=0
 export NCCL_CUMEM_ENABLE=0  # Disable cuMem
 
-# 配置专属路径
+
 CONFIG_PATH="./config/train_libero_plus.yaml"
 DS_CONFIG="./config/zero2.json"
 LOG_DIR="./logs"
@@ -33,10 +33,10 @@ echo "=========================================="
 mkdir -p "$LOG_DIR"
 mkdir -p "$CHECKPOINT_DIR"
 
-# 杀掉可能存在的旧 session
+
 tmux kill-session -t "$TMUX_SESSION" 2>/dev/null || true
 
-# 在 Tmux 中启动 4 卡训练
+
 tmux new-session -d -s "$TMUX_SESSION" bash -c "
 cd $SCRIPT_DIR && \
 CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \

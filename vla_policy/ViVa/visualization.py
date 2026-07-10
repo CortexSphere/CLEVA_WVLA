@@ -143,7 +143,7 @@ def infer_episode(model, dataset, ep_info, t5_embedding, device, num_inference_s
     for i in range(ep_len):
         global_idx = global_start + i
         
-        # 复用 Dataset 获取对齐后的 14维状态 和 多视角图像
+
         batch = dataset[global_idx]
 
         state_b = batch['state'].unsqueeze(0).to(device=device, dtype=dtype)
@@ -162,7 +162,7 @@ def infer_episode(model, dataset, ep_info, t5_embedding, device, num_inference_s
         )
         pred_value = output["value"][0].float().item()
         
-        # 还原 [-1, 0] 真实范围（训练时 value 范围是 [-1,0]）
+
         pred_value = pred_value - 1.0 
         
         predictions.append(pred_value)
@@ -223,7 +223,7 @@ def render_video(frames, predictions, output_path, fps=30, title=""):
 
         fig.canvas.draw()
         
-        # 兼容 Matplotlib 3.9+
+
         buf = np.asarray(fig.canvas.buffer_rgba())
         writer.write(cv2.cvtColor(buf, cv2.COLOR_RGBA2BGR))
 

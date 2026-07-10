@@ -3,7 +3,7 @@
 
 set -e
 
-# 解析上层传来的参数
+
 while [[ "$#" -gt 0 ]]; do
     case $1 in
         --data_path) DATA_PATH="$2"; shift 2 ;;
@@ -18,11 +18,11 @@ while [[ "$#" -gt 0 ]]; do
     esac
 done
 
-# 计算 GPU 数量
+
 IFS=',' read -ra GPU_ARR <<< "$GPUS"
 NUM_GPUS=${#GPU_ARR[@]}
 
-# 确定具体的 Checkpoint 路径
+
 TARGET_CKPT_DIR="${CKPT_DIR}/checkpoint_step_${STEP}"
 HF_CHECKPOINT_DIR="${TARGET_CKPT_DIR}/hf_checkpoint"
 
@@ -37,7 +37,7 @@ else
 fi
 
 echo -e "\n🔹 2. Running Batch Visualization..."
-# 默认使用后半段 GPU 做 Vis (如果数量充裕)，否则共用
+
 VIS_GPUS=$GPUS
 CUDA_VISIBLE_DEVICES=$VIS_GPUS python batch_visualize.py \
   --data_path "$DATA_PATH" \

@@ -27,35 +27,69 @@ def lejepa_forward(self, batch, stage, cfg):
     emb = output["emb"]  
     act_emb = output["act_emb"]
 
-    ctx_emb = emb[:, :ctx_len]
+
+    clean_ctx_emb = emb[:, :ctx_len]
+    
+
+    perturb_std = cfg.wm.get("latent_perturb_std", 0.02) 
+    
+    # ==========================================
+
+    # ==========================================
+    if self.training and perturb_std > 0:
+        noise = torch.randn_like(clean_ctx_emb) * perturb_std
+
+
+        ctx_emb_for_pred = clean_ctx_emb + noise
+    else:
+        ctx_emb_for_pred = clean_ctx_emb
+    # ==========================================
+
     ctx_act = act_emb[:, : ctx_len]
     tgt_emb = emb[:, n_preds:] 
     
-    # 1. 动力学预测：Beta-NLL Loss
-    pred_mu, pred_logvar = self.model.predict(ctx_emb, ctx_act) 
+
+    pred_mu, pred_logvar = self.model.predict(ctx_emb_for_pred, ctx_act) 
+    
+
     nll_loss = 0.5 * torch.exp(-pred_logvar.detach()) * (pred_mu - tgt_emb).pow(2) + 0.5 * pred_logvar
     output["pred_loss"] = nll_loss.mean()
     output["pred_mse_loss"] = (pred_mu - tgt_emb).pow(2).mean()
+    
+
     output["sigreg_loss"] = self.sigreg(emb.transpose(0, 1))
+    
     output["loss"] = output["pred_loss"] + lambd * output["sigreg_loss"]  
 
-    # 🌟 2. 价值评估：Two-Hot SymLog 分类 Loss
-    # 数据集特征名称为 "value" 且不以 _target 结尾
+    # ==========================================
+
+    # ==========================================
+
+    if clean_ctx_emb.size(1) > 1:
+        signal_std = (clean_ctx_emb[:, 1:] - clean_ctx_emb[:, :-1]).std().item()
+    else:
+        signal_std = 0.0
+        
+    noise_std = perturb_std if self.training else 0.0
+    SNR = signal_std / noise_std if noise_std > 0 else 0.0
+
+    output["SNR"] = torch.tensor(SNR, device=emb.device) 
+
+
     if getattr(self.model, "value_head", None) is not None and "value" in batch and "prompt_emb" in batch:
-        target_value = batch["value"].float() # 取出原始物理值 (-6000 ~ 0)
+        target_value = batch["value"].float() 
         if target_value.dim() == 3: 
-            target_value = target_value.squeeze(-1) # 保证形状为 (B, T)
+            target_value = target_value.squeeze(-1) 
             
         prompt_emb = batch["prompt_emb"].float()
         
-        # 预测 Logits (B, T, num_bins)
+
         pred_logits = self.model.estimate_value(emb, prompt_emb)
         
         seq_len = min(pred_logits.size(1), target_value.size(1))
         pred_logits = pred_logits[:, :seq_len, :]
         target_value = target_value[:, :seq_len]
         
-        # A. SymLog 映射目标值
         value_min = self.model.value_bin_centers[0].item()
         value_max = self.model.value_bin_centers[-1].item()
         num_bins = self.model.value_num_bins
@@ -63,7 +97,6 @@ def lejepa_forward(self, batch, stage, cfg):
         gt_symlog = torch.sign(target_value) * torch.log(torch.abs(target_value) + 1.0)
         gt_symlog = torch.clamp(gt_symlog, value_min, value_max)
         
-        # B. Two-Hot 指数分解
         ratio = (gt_symlog - value_min) / (value_max - value_min)
         float_idx = torch.clamp(ratio * (num_bins - 1), 0.0, num_bins - 1.00001)
         
@@ -72,24 +105,28 @@ def lejepa_forward(self, batch, stage, cfg):
         ceil_weight = float_idx - floor_idx.to(torch.float32)
         floor_weight = 1.0 - ceil_weight
         
-        # C. 散列 (Scatter) 构造 Soft Targets
         soft_target = torch.zeros_like(pred_logits)
         soft_target.scatter_(2, floor_idx.unsqueeze(-1), floor_weight.unsqueeze(-1).to(soft_target.dtype))
         soft_target.scatter_(2, ceil_idx.unsqueeze(-1), ceil_weight.unsqueeze(-1).to(soft_target.dtype))
         
-        # PyTorch 的 cross_entropy 期待形状为 (B, C, d1, ..., dk)
         target_for_loss = soft_target.permute(0, 2, 1) 
         pred_for_loss = pred_logits.permute(0, 2, 1)
         
-        # 计算交叉熵 Loss 替代原本的 MSE
         output["value_loss"] = F.cross_entropy(pred_for_loss, target_for_loss, reduction='mean')
         
-        val_weight = cfg.loss.get("value_weight", 0.1) # 分类 Loss 通常尺度比 MSE 大，建议权重调小如 0.1
+        val_weight = cfg.loss.get("value_weight", 0.1) 
         output["loss"] = output["loss"] + val_weight * output["value_loss"]
 
-    losses_dict = {f"{stage}/{k}": v.detach() for k, v in output.items() if "loss" in k}
-    self.log_dict(losses_dict, on_step=True, sync_dist=True)
+    metrics_to_log = {}
+    for k, v in output.items():
+        if "loss" in k:
+            metrics_to_log[f"{stage}/{k}"] = v.detach()
+        elif k == "SNR" and stage == "fit": 
+            metrics_to_log[f"{stage}/{k}"] = v.detach()
+
+    self.log_dict(metrics_to_log, on_step=True, sync_dist=True)
     return output
+
 
 @hydra.main(version_base=None, config_path="./config/train", config_name="lewm")
 def run(cfg):
@@ -118,7 +155,7 @@ def run(cfg):
         dataset, lengths=[cfg.train_split, 1 - cfg.train_split], generator=rnd_gen
     )
 
-    train = torch.utils.data.DataLoader(train_set, **cfg.loader,shuffle=True, drop_last=True, generator=rnd_gen)
+    train = torch.utils.data.DataLoader(train_set, **cfg.loader, shuffle=True, drop_last=True, generator=rnd_gen)
     val = torch.utils.data.DataLoader(val_set, **cfg.loader, shuffle=False, drop_last=False)
     
     encoder = spt.backbone.utils.vit_hf(
@@ -143,7 +180,7 @@ def run(cfg):
         input_dim=hidden_dim, output_dim=embed_dim * 2, hidden_dim=2048, norm_fn=torch.nn.BatchNorm1d,
     )
 
-    # 🌟 定义 SymLog 区间和超参数
+
     c_fail_max = 6000.0
     value_min = -math.log(c_fail_max + 1.0) - 0.1
     value_max = 0.0

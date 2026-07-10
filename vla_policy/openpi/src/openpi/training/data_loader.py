@@ -140,22 +140,22 @@ def create_torch_dataset(
     dataset_meta = lerobot_dataset.LeRobotDatasetMetadata(repo_id)
     
     # =====================================================================
-    # 🌟 核心突破：强制劫持价值标签的时序对齐 (Temporal Value Alignment)
-    # 提取默认的时间序列配置 (通常只包含 action 和 state)
+
+
     # =====================================================================
     delta_timestamps = {
         key: [t / dataset_meta.fps for t in range(action_horizon)] 
         for key in data_config.action_sequence_keys
     }
     
-    # 智能探测当前数据集的元数据特征字典
+
     features = getattr(dataset_meta, "features", {})
     if not features and hasattr(dataset_meta, "info"):
         features = getattr(dataset_meta.info, "features", {})
         
-    # 🌟 仅为需要“未来序列”的特征配置滑动窗口
+
     if "model_prediction" in features and "model_prediction" not in delta_timestamps:
-        # Value 需要向未来看 H 步
+
         delta_timestamps["model_prediction"] = [t / dataset_meta.fps for t in range(1, action_horizon + 1)]
         logging.info("🧠 Bound 'model_prediction' to FUTURE sliding window.")
 
