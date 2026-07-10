@@ -3,26 +3,25 @@ from torch import Tensor
 import logging
 from openpi.models_pytorch.pi0_pytorch import make_att_2d_masks
 
-# 🌟 核心：导入我们写好的基类
+
 from openpi.models_pytorch.lewm_pi0_pytorch import LeWMPI0Pytorch
 
 logger = logging.getLogger("openpi")
 
 class LeWMPI06Pytorch(LeWMPI0Pytorch):
     """
-    轻量级 RECAP + 物理流蒸馏模型 (Simple Version)。
-    继承自 LeWMPI0Pytorch，复用所有初始化、维度探测与前向蒸馏逻辑。
-    特化：推理阶段使用 Classifier-Free Guidance (CFG) 放大 Advantage 的条件速度场。
+    Lightweight RECAP plus physics-flow distillation model.
+    Reuses LeWMPI0Pytorch setup and adds CFG during inference.
     """
     
     # __init__, train, get_lewm_info_dict, _bridge_action_openpi_to_lewm, forward 
-    # 全部自动继承基类，无需重写！
+
 
     @torch.no_grad()
     def sample_actions(self, device, observation_cond, observation_uncond=None, noise=None, num_steps=10, cfg_weight=1.5) -> Tensor:
         """
-        引入 Classifier-Free Guidance (CFG) 的推理采样。
-        若外部提供了 observation_uncond (无 Advantage 指示的 Prompt)，则激活 CFG 放大机制。
+        Sample actions with optional classifier-free guidance.
+        CFG is enabled when an unconditional observation is provided.
         """
         bsize = observation_cond.state.shape[0]
         if noise is None:
@@ -30,7 +29,7 @@ class LeWMPI06Pytorch(LeWMPI0Pytorch):
             noise = self.sample_noise(actions_shape, device)
 
         # ==========================================
-        # 1. 提取有条件特征 (Conditional)
+
         # ==========================================
         img_c, mask_c, lang_tok_c, lang_mask_c, state_c = self._preprocess_observation(observation_cond, train=False)
         p_embs_c, p_pad_c, p_att_c = self.embed_prefix(img_c, mask_c, lang_tok_c, lang_mask_c)
@@ -46,7 +45,7 @@ class LeWMPI06Pytorch(LeWMPI0Pytorch):
         )
 
         # ==========================================
-        # 2. 提取无条件特征 (Unconditional) - 若启用 CFG
+
         # ==========================================
         kv_u = None
         if observation_uncond is not None and cfg_weight != 1.0:
@@ -66,7 +65,7 @@ class LeWMPI06Pytorch(LeWMPI0Pytorch):
             state_u = None
 
         # ==========================================
-        # 3. 欧拉法 ODE 求解与 CFG 插值
+
         # ==========================================
         dt = -1.0 / num_steps
         dt = torch.tensor(dt, dtype=torch.float32, device=device)

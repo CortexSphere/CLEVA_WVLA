@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==============================================================================
-# 默认配置区域 (可以通过命令行参数覆盖)
+# Default configuration; command-line flags may override these values.
 # ==============================================================================
 LEROBOT_DIR="/data/dataset/lerobot_format_rl"
 OUTPUT_H5="/home/meituan/workspace/policy_env/vla_policy/le-wm/checkpoints/fr_gripper_home/fr3_gripper.h5"
@@ -45,13 +45,13 @@ echo "STABLEWM_HOME:  $STABLEWM_HOME_DIR"
 echo "Data Config:    data=$DATA_CONFIG"
 echo "========================================================================"
 
-# 激活环境
+# Activate the policy environment.
 source venv/policy/bin/activate || echo "Warning: Virtual environment activation failed."
 
-# 进入工作目录
+# Enter the Le-WM workspace.
 cd vla_policy/le-wm || { echo "[Error] Directory vla_policy/le-wm not found!"; exit 1; }
 
-# # Step 1: 运行格式转换 (LeRobot -> HDF5)
+# # Step 1: Convert LeRobot data to HDF5.
 # echo -e "\n🔹 [Step 1/2] Converting LeRobot dataset to Le-WM HDF5 format..."
 # python3 convert_lerobot_to_lewm_h5.py \
 #     --lerobot_dir "$LEROBOT_DIR" \
@@ -59,7 +59,7 @@ cd vla_policy/le-wm || { echo "[Error] Directory vla_policy/le-wm not found!"; e
 #     --t5_emb_dir "$T5_EMB_DIR" \
 #     --img_size "$IMG_SIZE"
 
-# Step 2: 注入环境变量并启动训练
+# Step 2: Export environment variables and start training.
 echo -e "\n🔹 [Step 2/2] Starting Le-WM Training..."
 export STABLEWM_HOME="$STABLEWM_HOME_DIR"
 python3 train.py data="$DATA_CONFIG"

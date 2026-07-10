@@ -9,7 +9,7 @@ import os
 import sys
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
-# 修正路径层级，适配 pipeline/8.start_robot_client 的目录结构
+# Resolve the project root from pipeline/8.start_robot_client.
 project_root = os.path.dirname(os.path.dirname(current_dir))
 
 if project_root not in sys.path:
@@ -34,23 +34,23 @@ from real_world.utils.robot_env import MultimodalRobotEnv
 from real_world.utils.precise_sleep import precise_wait
 from real_world.utils.keystroke_counter import KeystrokeCounter, KeyCode
 
-# 引入 UI组件 和 PT2 滤波器
+# UI and PT2 filtering utilities.
 from real_world.utils.data_record_utils import ImageDisplayer
 from real_world.utils.filter_algorithm import PT2Filter
 
-# 引入 get_task_index 用于加载对应的 T5 Embedding
+# Prompt helpers and task-index lookup for T5 embeddings.
 from benchmark.prompts import get_obj_description, get_task_instruction, get_task_index
 from openpi_client.websocket_client_policy import WebsocketClientPolicy
 
 # Constants
-MAX_EPISODE_STEPS = 100000  # 大幅放宽步数上限以展示无限自动闭环效果
+MAX_EPISODE_STEPS = 100000  # Keep the loop open for long autonomous runs.
 SERVER_PORT = 2221
 DIM_ACTION = 32      
 EXECUTE_HORIZON = 25  
 DENOISE_STEPS = 5
 NUM_CANDIDATES = 8
 
-# --- 🌟 修改：支持按 Object 与 Task 区分的双级 Q-Value 收敛阈值映射表 ---
+# Per-object and per-task Q-value convergence thresholds.
 DEFAULT_Q_THRESHOLDS = {
     "object1": {"task1": -150.0, "task2": -150.0},
     "object2": {"task1": -150.0, "task2": -150.0},
@@ -62,7 +62,7 @@ DEFAULT_Q_THRESHOLDS = {
     "object8": {"task1": -150.0, "task2": -150.0},
 }
 
-# --- 调试日志系统初始化 ---
+# Debug trace logging.
 DEBUG_LOG_FILE = os.path.join(current_dir, f"async_pt2_closed_loop_trace_{int(time.time())}.log")
 T0_GLOBAL = None  
 
@@ -81,10 +81,10 @@ def preprocess_image(image):
     return image
 
 # ==============================================================================
-# 动态配置与任务上下文加载辅助函数
+# Dynamic task context helpers.
 # ==============================================================================
 def load_task_context(task_name, obj_desc, args):
-    """动态加载特定任务的 Prompts 和对应的 T5 Embedding 权重"""
+    """Load prompts and optional T5 embeddings for one task."""
     base_prompt = get_task_instruction(task_name=task_name, obj_desc=obj_desc, prompt_style="short")
     cond_prompt = f"{base_prompt}. Advantage: positive".strip()
     uncond_prompt = base_prompt.strip()
@@ -111,35 +111,35 @@ def load_task_context(task_name, obj_desc, args):
     return cond_prompt, uncond_prompt, prompt_emb
 
 def get_q_threshold(obj_id, task_name, cfg, args):
-    """动态获取当前 Object 和 Task 组合下的 Q-Value 阈值"""
+    """Resolve the Q-value threshold for the current object-task pair."""
     if args.q_threshold is not None:
         return args.q_threshold
     if 'q_threshold' in cfg:
-        # YAML 文件中允许针对对象硬编码单一阈值
+        # YAML may override all object-task thresholds with one scalar.
         return float(cfg['q_threshold'])
     
-    # 获取特定 Object 的阈值配置，默认为空字典
+    # Fall back to the built-in object-specific threshold map.
     obj_thresh = DEFAULT_Q_THRESHOLDS.get(obj_id, {})
     if isinstance(obj_thresh, dict):
-        return obj_thresh.get(task_name, -40.0) # 找不到 task 则兜底 -40.0
-    return float(obj_thresh) # 兼容配置表里只写了单个 Float 的情况
+        return obj_thresh.get(task_name, -40.0) # Default when the task key is absent.
+    return float(obj_thresh) # Support scalar entries in the threshold table.
 
 
 class ActionQueue:
     """
-    工业级级联融合队列 (2-Stage Cascade Fusion Queue)
-    Stage 1: 绝对时域跨 Chunk 意图群集 (Temporal Ensembling) -> 破除静止起步幻觉
-    Stage 2: 运动学时序二阶动态滤波 (PT2 Trajectory Smoothing) -> 确保 C1/C2 极致丝滑
+    Two-stage action queue for smooth closed-loop execution.
+    Stage 1: temporal ensembling across chunks.
+    Stage 2: PT2 trajectory smoothing for C1/C2 continuity.
     """
     def __init__(self, dt, f_cut=1.0, k_ema=0.5):
         self.queue = deque()
         self.lock = threading.Lock()
-        self.last_popped_item = None  # 存储格式: (action, timestamp, filter_vel)
+        self.last_popped_item = None  # Stored as (action, timestamp, filter_vel).
         self.dt = dt
         self.f_cut = f_cut
         self.k_ema = k_ema
         
-        # 显式声明二阶滤波器的运动学状态空间
+        # Explicit PT2 kinematic state.
         self.pt2_pos = None
         self.pt2_vel = None
 
@@ -153,7 +153,7 @@ class ActionQueue:
                 return None
 
     def clear(self):
-        """🛠️ 新增：重置环境时清空队列，防止残余动作污染新任务状态"""
+        """Clear queued actions when resetting the environment."""
         with self.lock:
             self.queue.clear()
             self.last_popped_item = None
@@ -168,7 +168,7 @@ class ActionQueue:
         
         with self.lock:
             # ------------------------------------------------================
-            # 【Stage 1】绝对时域意图群集 (Temporal Ensembling)
+            # Stage 1: temporal ensembling.
             # ----------------------------------------------------------------
             existing_dict = {item[1]: (item[0], item[2]) for item in self.queue}
             
@@ -184,7 +184,7 @@ class ActionQueue:
                 ideal_targets.append(act_ideal)
 
             # ----------------------------------------------------------------
-            # 【Stage 2】运动学时序二阶动态滤波 (PT2 Filter Forward Simulation)
+            # Stage 2: PT2 forward smoothing.
             # ----------------------------------------------------------------
             if len(ideal_targets) > 0:
                 if self.queue:
@@ -257,7 +257,7 @@ def main():
     with open(args.config, 'r') as f:
         cfg = yaml.safe_load(f)
 
-    # 🌟 初始化阶段：拉取首个任务的针对性阈值
+    # Resolve the initial task-specific convergence threshold.
     target_q_threshold = get_q_threshold(args.obj, current_task, cfg, args)
     log_trace("INIT", f"🎯 初始匹配 Object [{args.obj}] Task [{current_task}] 的 Q 阈值: {target_q_threshold}")
         
@@ -393,7 +393,7 @@ def main():
             stop_event = threading.Event()
             reset_event = threading.Event()
             
-            # --- 异步执行线程 ---
+            # Background execution thread.
             def execution_thread():
                 while not stop_event.is_set() and action_idx.value < MAX_EPISODE_STEPS:
                     item = action_queue.get()
@@ -419,7 +419,7 @@ def main():
             loop_counter = 0
             current_obs_tick = 0
             
-            # 🌟 新增：连续触发计数器
+            # Require consecutive threshold hits before switching tasks.
             consecutive_trigger_count = 0 
             
             cprint(f"\n[Rollout] 无限自适应双向闭环流转激活中... 实时监控潜空间价值网络 Q 值状态", "green", attrs=['bold'])
@@ -435,7 +435,7 @@ def main():
                             break
                     if stop_event.is_set(): break
                     
-                    # 1. 严格时钟对齐拍照
+                    # 1. Capture observations on the control clock.
                     target_obs_time = T0_GLOBAL + current_obs_tick * dt
                     precise_wait(target_obs_time, time_func=time.time)
 
@@ -454,7 +454,7 @@ def main():
                     log_trace("STD", f"=== 循环 #{loop_counter} | 当前激活任务状态: [{current_task}] ===")
                     infer_start_time = time.time()
 
-                    # 2. 调用原始 infer 
+                    # 2. Run the policy inference call.
                     response = agent_dp.infer(
                         example, 
                         prev_action_chunk=None,      
@@ -468,7 +468,7 @@ def main():
                     infer_elapsed = time.time() - infer_start_time
                     
                     # ------------------------------------------------------------------
-                    # 🛠️ 核心 Q-Value 解析与状态自动切换逻辑（带安全重置与时钟重新校准）
+                    # Parse Q-values and switch tasks after a safe reset.
                     # ------------------------------------------------------------------
                     traj_values = response.get("trajectory_values", [])
                     raw_best_idx = response.get("best_candidate_idx", 0)
@@ -480,7 +480,7 @@ def main():
                     else:
                         best_idx = int(raw_best_idx)
                     
-                    task_switched = False # 记录本轮循环是否触发了切换
+                    task_switched = False # Track whether this cycle switched tasks.
                     
                     if len(traj_values) > 0:
                         q_val = traj_values[best_idx] if best_idx < len(traj_values) else max(traj_values)
@@ -488,7 +488,7 @@ def main():
                         
                         log_trace("STD", f"推理完成 -> 耗时 {(infer_elapsed*1000):.1f}ms | 估计潜在价值 Q: {current_q:.3f} (当前目标阈值: {target_q_threshold})")
                         
-                        # 🌟 动态阈值边界收敛条件判断 (连续两次确认)
+                        # Require two consecutive threshold crossings.
                         if current_q > target_q_threshold:
                             consecutive_trigger_count += 1
                             log_trace("STATE_MACHINE", f"⚠️ 警告: Q-Value ({current_q:.3f}) > {target_q_threshold}! 连续触发次数: {consecutive_trigger_count}/2")
@@ -496,26 +496,26 @@ def main():
                             if consecutive_trigger_count >= 2:
                                 log_trace("STATE_MACHINE", f"🔥 条件完全触发! [{current_task}] 宣告阶段性收敛")
                                 
-                                # 1. 拦截正在排队执行的残余动作
+                                # 1. Stop dispatching queued residual actions.
                                 reset_event.set()
                                 action_queue.clear()
                                 
-                                # 2. 强阻塞硬件环境重置
+                                # 2. Run a blocking hardware reset.
                                 cprint(f"\n[🔄 任务切换] 触发环境重置！正在复位硬件环境...", "yellow", attrs=['bold'])
                                 log_trace("STATE_MACHINE", "env.reset() 发起...")
                                 env.reset()
                                 log_trace("STATE_MACHINE", "env.reset() 完成，硬件已归位")
                                 reset_event.clear()
                                 
-                                # 3. 核心：由于 reset 耗时较长，原来的时域坐标轴已失效，必须完全重新校准基准时钟
+                                # 3. Recalibrate the time origin after reset latency.
                                 T0_GLOBAL = time.time()
                                 current_obs_tick = 0
                                 task_switched = True
-                                consecutive_trigger_count = 0 # 触发完成，计数器重置
+                                consecutive_trigger_count = 0 # Reset the trigger counter.
                                 
-                                # 4. 切换状态机任务目标并更新上下文与阈值
+                                # 4. Switch task context and refresh thresholds.
                                 current_task = 'task2' if current_task == 'task1' else 'task1'
-                                target_q_threshold = get_q_threshold(args.obj, current_task, cfg, args) # 重新获取新任务的阈值
+                                target_q_threshold = get_q_threshold(args.obj, current_task, cfg, args) # Refresh the new threshold.
                                 
                                 cprint(f"[🔄 任务切换] 动作空间已热切换至相反任务: {current_task} (新阈值: {target_q_threshold})\n", "green", attrs=['bold'])
                                 cond_prompt, uncond_prompt, prompt_emb = load_task_context(current_task, obj_desc, args)
@@ -526,12 +526,12 @@ def main():
                     else:
                         log_trace("STD", f"推理完成 -> 耗时 {(infer_elapsed*1000):.1f}ms | ⚠️ 警告: Response 未检测到有效 Q-Value 值")
                     
-                    # 如果本轮发生了重置切换，当前推理出的动作对应的历史观察已经作废，直接跳过动作融合，进入下一轮全新拍照
+                    # After a reset, discard actions produced from stale observations.
                     if task_switched:
                         continue
                     # ------------------------------------------------------------------
                     
-                    # 3. 计算时间漂移，向未来进行截断
+                    # 3. Trim stale actions according to inference latency.
                     robot_total_dim = len(obs['robot_joints'][-1])
                     full_action_chunk = response["actions"][:EXECUTE_HORIZON, :robot_total_dim]
                     
@@ -544,10 +544,10 @@ def main():
                     base_target_time = target_obs_time + (1 + valid_idx) * dt
                     scheduled_times = base_target_time + np.arange(next_chunk.shape[0]) * dt
                     
-                    # 4. 把截断后的未来动作扔给融合队列
+                    # 4. Merge the valid future actions into the queue.
                     action_queue.merge(next_chunk, scheduled_times)
                     
-                    # 5. 更新物理主频计时器
+                    # 5. Advance the control-clock tick.
                     s_current = d_actual
                     current_obs_tick += s_current
 

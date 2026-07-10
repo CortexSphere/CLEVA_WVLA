@@ -10,7 +10,7 @@ import argparse
 from pathlib import Path
 import numpy as np
 
-# 新增：强制 HuggingFace 底层库彻底离线
+# Force HuggingFace dependencies to run offline.
 os.environ["HF_DATASETS_OFFLINE"] = "1"
 os.environ["HF_HUB_OFFLINE"] = "1"
 
@@ -20,7 +20,7 @@ datasets.disable_progress_bars()
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 
 # ==========================================
-# 错误拦截器 (加入输出过滤逻辑)
+# C-level stderr interceptor with output filtering.
 # ==========================================
 class CatchCLevelOutput:
     def __init__(self):
@@ -50,7 +50,7 @@ class CatchCLevelOutput:
                 logger.warning(f"C-API: {line}")
 
 # ==========================================
-# 1. 任务指令生成与极强健解析逻辑
+# Task prompt construction and path parsing.
 # ==========================================
 OBJECT_MAP = {
     "1": "the medium brown paper Luckin Coffee bag",
@@ -64,27 +64,27 @@ OBJECT_MAP = {
 }
 
 def parse_task_and_obj_from_path(ep_path):
-    """基于物理绝对路径的健壮解析器，彻底取代依赖 JSON UID 的脆弱逻辑"""
+    """Parse task and object IDs from the physical episode path."""
     p = Path(ep_path)
     parent_name = p.parent.name         # SFT: 'object1', Rollout: 'task_task1_obj_1'
     grandparent_name = p.parent.parent.name # SFT: 'task1', Rollout: 'Basic_Task1'
 
-    # 解析 Task Name
+    # Parse task name.
     if "task_" in parent_name and "obj_" in parent_name:
-        # 兼容 Rollout 格式: task_task1_obj_1
+        # Rollout format: task_task1_obj_1.
         t_match = re.search(r'task_(.+?)_obj', parent_name)
         task_name = t_match.group(1) if t_match else grandparent_name
     else:
-        # 兼容 SFT 格式: 直接取上一级如 task1
+        # SFT format: parent grandparent such as task1.
         task_name = grandparent_name
 
-    # 解析 Object ID (提取纯数字，确保和 SFT/OBJECT_MAP 对齐)
+    # Extract numeric object ID to align with SFT and OBJECT_MAP.
     if "obj_" in parent_name:
-        # Rollout 格式提取
+        # Rollout object format.
         o_match = re.search(r'obj_(\d+)', parent_name)
         obj_id = o_match.group(1) if o_match else "1"
     else:
-        # SFT 格式提取 (如 "object1" -> "1")
+        # SFT object format, e.g. object1 -> 1.
         o_match = re.search(r'\d+', parent_name)
         obj_id = o_match.group() if o_match else "1"
 
@@ -99,7 +99,7 @@ def get_task_instruction(task_name, obj_id):
     return f"{task_name} {obj_desc}".replace("_", " ")
 
 # ==========================================
-# 2. 基于 JSON 的物理路径定位
+# Resolve physical paths from annotation JSON.
 # ==========================================
 def resolve_physical_path(json_path, uid):
     json_dir = os.path.dirname(json_path)
@@ -147,15 +147,15 @@ def get_all_episodes(target_dirs, logger):
     return episodes
 
 # ==========================================
-# 3. 核心转换：LeRobot V2 规范 API
+# LeRobot V2 dataset conversion.
 # ==========================================
 def main(sft_dir, rollout_dir, output_parent_dir, repo_name):
-    # 根据输入的输出父目录，设置 LeRobot 的主页环境变量
+    # Point LeRobot at the requested output parent directory.
     os.environ["HF_LEROBOT_HOME"] = output_parent_dir
     output_path = Path(output_parent_dir)
     
-    # 🌟 核心修复点：将日志和缓存文件放置在输出目录的【同级父目录】中
-    # 防止提前创建 output_path 导致 LeRobotDataset.create 触发 FileExistsError
+    # Keep logs and caches next to the output directory.
+    # This avoids pre-creating output_path before LeRobotDataset.create().
     log_dir = output_path.parent
     log_dir.mkdir(parents=True, exist_ok=True)
     

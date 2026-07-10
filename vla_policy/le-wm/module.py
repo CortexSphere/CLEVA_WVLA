@@ -9,44 +9,6 @@ def modulate(x, shift, scale):
     """AdaLN-zero modulation"""
     return x * (1 + scale) + shift
 
-class SIGReg_multi_GPU(torch.nn.Module):
-    """Sketch Isotropic Gaussian Regularizer (Sync-GPU Supported)"""
-
-    def __init__(self, knots=17, num_proj=1024):
-        super().__init__()
-        self.num_proj = num_proj
-        t = torch.linspace(0, 3, knots, dtype=torch.float32)
-        dt = 3 / (knots - 1)
-        weights = torch.full((knots,), 2 * dt, dtype=torch.float32)
-        weights[[0, -1]] = dt
-        window = torch.exp(-t.square() / 2.0)
-        self.register_buffer("t", t)
-        self.register_buffer("phi", window)
-        self.register_buffer("weights", weights * window)
-
-    def forward(self, proj):
-        # 1. 跨卡收集全局分布，且保持梯度计算图不断裂
-        if dist.is_available() and dist.is_initialized():
-            # diff_all_gather 返回一个 List[Tensor]，每个 Tensor 包含某张卡的 proj
-            # 这里的 proj 形状是 (T, Local_B, D)
-            gathered_proj_list = diff_all_gather(proj)
-            
-            # 在 Batch 维度 (dim=1) 拼接，变成 (T, Global_B, D)
-            proj = torch.cat(gathered_proj_list, dim=1)
-
-        # 2. 随机投影矩阵 A
-        A = torch.randn(proj.size(-1), self.num_proj, device=proj.device)
-        A = A.div_(A.norm(p=2, dim=0))
-        
-        # 3. 计算 Epps-Pulley 统计量 (此时 proj.size(-2) 是真实的 Global Batch Size)
-        x_t = (proj @ A).unsqueeze(-1) * self.t
-        err = (x_t.cos().mean(-3) - self.phi).square() + x_t.sin().mean(-3).square()
-        statistic = (err @ self.weights) * proj.size(-2)
-        if dist.is_available() and dist.is_initialized():
-            return statistic.mean() / dist.get_world_size()
-        else:
-            return statistic.mean()
-
 class SIGReg(torch.nn.Module):
     """Sketch Isotropic Gaussian Regularizer (single-GPU!)"""
 
@@ -223,8 +185,8 @@ class ARPredictor(nn.Module):
 
 class TemporalConditionedValueHead(nn.Module):
     """
-    终极版：深度因果自注意力时序价值头 (带有语义先验直连)。
-    结合了 AdaLN-Zero 的深度稳定性与 Text Bias 的分布偏移优势。
+    Causal temporal value head with direct semantic conditioning.
+    Combines AdaLN-Zero style stabilization with text-bias adaptation.
     """
     def __init__(
         self, 
@@ -239,14 +201,14 @@ class TemporalConditionedValueHead(nn.Module):
         super().__init__()
         self.num_bins = num_bins
         
-        # 1. 主干流：保留 T5 语义流形的高速公路
+
         self.prompt_proj = nn.Sequential(
             nn.Linear(prompt_dim, mlp_dim),
             nn.GELU(),
             nn.Linear(mlp_dim, state_dim)
         )
         
-        # 2. 因果时序推理核心
+
         self.temporal_blocks = nn.ModuleList([
             ConditionalBlock(
                 dim=state_dim, 
@@ -256,7 +218,7 @@ class TemporalConditionedValueHead(nn.Module):
             ) for _ in range(num_layers)
         ])
         
-        # 3. 物理状态价值解码器
+
         self.value_proj = nn.Sequential(
             nn.LayerNorm(state_dim),
             nn.Linear(state_dim, mlp_dim // 2),
@@ -264,9 +226,9 @@ class TemporalConditionedValueHead(nn.Module):
             nn.Linear(mlp_dim // 2, num_bins)
         )
         
-        # 🌟 4. 黄金 Trick：语义先验直连偏移 (Text Bias Shortcut)
+
         self.text_bias_proj = nn.Linear(prompt_dim, num_bins)
-        # 必须初始化为 0，保证初始状态不干扰主网络
+
         nn.init.zeros_(self.text_bias_proj.weight)
         nn.init.zeros_(self.text_bias_proj.bias)
 
@@ -277,13 +239,13 @@ class TemporalConditionedValueHead(nn.Module):
         """
         B, T, D = state_emb.shape
         
-        # 保留 prompt_emb 的原始副本，用于直连
+
         raw_prompt = prompt_emb 
         
         if prompt_emb.dim() == 2:
             prompt_emb = prompt_emb.unsqueeze(1).expand(-1, T, -1)
             
-        # --- 主干逻辑计算 ---
+
         c = self.prompt_proj(prompt_emb)
         temporal_x = state_emb
         for block in self.temporal_blocks:
@@ -292,8 +254,8 @@ class TemporalConditionedValueHead(nn.Module):
         # (B, T, num_bins)
         main_logits = self.value_proj(temporal_x) 
         
-        # --- 🌟 语义直连偏移计算 ---
-        # 直接由高维 prompt_dim 投射出每个 bin 的基准偏移
+
+
         if raw_prompt.dim() == 2:
             # (B, num_bins) -> (B, 1, num_bins)
             bias = self.text_bias_proj(raw_prompt).unsqueeze(1) 
@@ -301,5 +263,5 @@ class TemporalConditionedValueHead(nn.Module):
             # (B, T, num_bins)
             bias = self.text_bias_proj(raw_prompt)
             
-        # 返回 主网络预测 + 任务级基准偏移
+
         return main_logits + bias

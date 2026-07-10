@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==============================================================================
-# 默认配置区域 (可以通过命令行参数覆盖)
+# Default configuration; command-line flags may override these values.
 # ==============================================================================
 CONFIG="cleva2_fr_gripper"
 CKPT_DIR="/data/yuchen/ckpt/pi05/new_task/cleva/22000"
@@ -33,15 +33,14 @@ echo "Ckpt Dir:  $CKPT_DIR"
 echo "Port:      $PORT"
 echo "========================================================================"
 
-# 1. 激活工作空间统一的 policy 虚拟环境
+# 1. Activate the shared policy virtual environment.
 source venv/policy/bin/activate || echo "Warning: Virtual environment activation failed."
 
-# 2. 动态注入环境变量
-# 获取当前脚本所在目录，向上推导两次得到项目根目录绝对路径，将 DexLatent 加入 PYTHONPATH
+# 2. Add DexLatent to PYTHONPATH relative to the project root.
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export PYTHONPATH="${PROJECT_ROOT}/vla_policy/DexLatent:$PYTHONPATH"
 
-# 3. 直接调用 Python 启动服务 (省去了调用底层 sh 的中间环节)
+# 3. Start the policy server directly from Python.
 echo "[Info] Starting Policy Server on port $PORT..."
 
 python3 vla_policy/openpi/scripts/serve_policy.py \

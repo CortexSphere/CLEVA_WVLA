@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==============================================================================
-# 默认配置区域 (可以通过命令行参数覆盖)
+# Default configuration; command-line flags may override these values.
 # ==============================================================================
 DATASET_BASE_DIR="/mnt/disk1/dataset/datasets_fr3_gripper"
 T5_SAVE_DIR="/home/cyc/workspace/ViVa/t5_embeddings/fr3_gripper"
@@ -42,17 +42,17 @@ echo "Checkpoint:  $CHECKPOINT_DIR"
 echo "GPUs:        $GPUS"
 echo "========================================================================"
 
-# 激活环境
-# eval "$(conda shell.bash hook)" # 取消注释以确保 conda 工作
+# Activate the training environment.
+# eval "$(conda shell.bash hook)" # Uncomment if conda shell integration is needed.
 conda activate viva || echo "Warning: Conda env 'viva' activation failed. Make sure you are in the right environment."
 
-# 进入 ViVa 目录
+# Enter the ViVa workspace.
 cd vla_policy/ViVa || { echo "[Error] Directory vla_policy/ViVa not found!"; exit 1; }
 
-# Step 1: 提取 T5 文本特征
+# Step 1: Generate T5 text embeddings.
 echo -e "\n🔹 [Step 1/2] Generating T5 Embeddings for tasks..."
 python3 generate_fr3_t5.py --jsonl_path "$JSONL_PATH" --save_dir "$T5_SAVE_DIR"
 
-# Step 2: 启动底层训练脚本
+# Step 2: Launch the underlying training script.
 echo -e "\n🔹 [Step 2/2] Starting training via DeepSpeed (Tmux Session)..."
 bash train_fr3.sh --config "$CONFIG_PATH" --ckpt_dir "$CHECKPOINT_DIR" --gpus "$GPUS"

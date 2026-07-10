@@ -6,44 +6,44 @@ import concurrent.futures
 from tqdm import tqdm
 
 # ==========================================
-# 1. 物理宇宙常数定义
+# Core return-scaling constants.
 # ==========================================
 STEP_REWARD = -1.0    
 io_executor = concurrent.futures.ThreadPoolExecutor(max_workers=16)
 
 # ==========================================
-# 2. 终极转换引擎：原生 R_t -> SymLog -> [-1, 1]
+# Return conversion: raw R_t -> SymLog -> [-1, 1].
 # ==========================================
 def compute_final_normalized_targets(T: int, is_success: bool, c_fail: float) -> np.ndarray:
     """
-    一站式完成：无折扣时间成本 -> SymLog压缩 -> 高斯区间[-1, 1]映射
+    Convert undiscounted time cost to SymLog-normalized targets.
     """
     returns = np.zeros(T, dtype=np.float32)
     if T == 0: return returns
 
-    # 1. 极简马尔可夫时间回溯
+    # Backfill undiscounted remaining-time returns.
     curr_R = 0.0 if is_success else -float(c_fail)
     for t in reversed(range(T)):
         returns[t] = curr_R
         curr_R = STEP_REWARD + curr_R
         
-    # 2. SymLog 非线性压缩
+    # Compress long-horizon costs in SymLog space.
     symlog_returns = np.sign(returns) * np.log(np.abs(returns) + 1.0)
     
-    # 3. 基于当前任务 C_FAIL 的动态下界
+    # Use the task-specific failure bound as the lower limit.
     symlog_min = -float(np.log(c_fail + 1.0))
     symlog_max = 0.0
     
-    # 裁剪保护 (防止浮点误差跌穿边界)
+    # Clip numerical drift back into the valid SymLog interval.
     symlog_returns = np.clip(symlog_returns, symlog_min, symlog_max)
     
-    # 4. 高斯映射到 [-1.0, 1.0]
+    # Map SymLog values into [-1.0, 1.0].
     norm_returns = 2.0 * (symlog_returns - symlog_min) / (symlog_max - symlog_min + 1e-8) - 1.0
     
     return norm_returns
 
 # ==========================================
-# 3. 后台写入 Worker
+# Background JSON writer.
 # ==========================================
 def write_returns_to_frames_worker(data_dir, frame_folders, returns_final):
     try:
@@ -54,7 +54,7 @@ def write_returns_to_frames_worker(data_dir, frame_folders, returns_final):
             with open(json_path, "r", encoding="utf-8") as f:
                 frame_data = json.load(f)
                 
-            # 直接注入完美的 [-1.0, 1.0] 浮点数
+            # Store the final normalized scalar target.
             frame_data["value"] = float(returns_final[frame_idx])
             
             with open(json_path, "w", encoding="utf-8") as f:
@@ -63,7 +63,7 @@ def write_returns_to_frames_worker(data_dir, frame_folders, returns_final):
         print(f"\n❌ [后台写入失败] {data_dir}: {e}")
 
 # ==========================================
-# 4. 全局物理发现引擎
+# Episode discovery.
 # ==========================================
 def normalize_task_name(raw_name):
     name_lower = raw_name.lower()
@@ -133,7 +133,7 @@ def find_all_episodes(target_dirs):
     return episodes_info
 
 # ==========================================
-# 5. 主流水线
+# Main pipeline.
 # ==========================================
 def main(sft_dir, rollout_dir):
     dataset_roots = [os.path.expanduser(sft_dir), os.path.expanduser(rollout_dir)]

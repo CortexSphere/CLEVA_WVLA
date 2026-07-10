@@ -1,12 +1,12 @@
 #!/bin/bash
 
-# 1. 激活虚拟环境并进入工作目录
+# 1. Activate the virtual environment and enter the workspace.
 source venv/deploy/bin/activate
 cd real_world || { echo "[Error] Directory 'real_world' not found!"; exit 1; }
 
-# 2. 获取配置文件路径 (默认使用 fr3_gripper_gello.yaml，支持通过 $1 覆盖)
+# 2. Resolve the config path; $1 overrides the default.
 CONFIG_FILE=${1:-"cfg/fr3_gripper_gello.yaml"}
-# 备用配置备忘：CONFIG_FILE="cfg/dual_marvin_wuji.yaml"
+# Alternate config reminder: CONFIG_FILE="cfg/dual_marvin_wuji.yaml"
 
 if [ ! -f "$CONFIG_FILE" ]; then
     echo "[Error] Configuration file '$CONFIG_FILE' not found in $(pwd)!"
@@ -15,7 +15,7 @@ fi
 
 echo "[Info] Parsing YAML configuration: $CONFIG_FILE"
 
-# 3. 解析 YAML 配置文件并转换为 Python 命令行参数
+# 3. Convert YAML fields into Python CLI arguments.
 ARGS=$(python3 -c "
 import yaml
 import sys
@@ -53,7 +53,7 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-# 4. 执行主程序
+# 4. Launch the teleoperation entry point.
 echo "[Info] Starting Teleoperation System..."
 echo "========================================================"
 echo "Executing: python3 teleop_and_record.py $ARGS"

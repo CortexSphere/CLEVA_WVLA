@@ -64,7 +64,7 @@ def preprocess_image(image):
     return image
 
 def update_prompt_state(task_name, obj_id, emb_dir):
-    """根据 task_name 和 obj_id 动态生成 prompts 和加载 T5 Embedding"""
+    """Build prompts and load the optional T5 embedding for a task-object pair."""
     obj_desc = get_obj_description(obj_id)
     if not obj_desc:
         cprint(f"[Warning] Object ID '{obj_id}' not found, using empty description.", "yellow")
@@ -95,7 +95,7 @@ def update_prompt_state(task_name, obj_id, emb_dir):
 
 
 class ActionQueue:
-    """工业级级联融合队列 (2-Stage Cascade Fusion Queue)"""
+    """Two-stage action queue with temporal blending and PT2 smoothing."""
     def __init__(self, dt, f_cut=0.8, k_ema=0.5):
         self.queue = deque()
         self.lock = threading.Lock()
@@ -116,7 +116,7 @@ class ActionQueue:
                 return None
 
     def clear(self):
-        """🛠️ 清空队列，防止重置后残余动作污染"""
+        """Clear queued actions so reset residuals cannot leak into execution."""
         with self.lock:
             self.queue.clear()
             self.last_popped_item = None
@@ -326,7 +326,7 @@ def main():
             
             action_queue = ActionQueue(dt=dt)
             stop_event = threading.Event()
-            reset_event = threading.Event() # 🌟 新增：用于阻塞后台动作发送
+            reset_event = threading.Event() # Blocks background action dispatch during reset.
             
             def execution_thread():
                 while not stop_event.is_set() and action_idx.value < MAX_EPISODE_STEPS:
@@ -342,7 +342,7 @@ def main():
                         continue 
 
                     precise_wait(dispatch_time, time_func=time.time)
-                    # 🌟 拦截判断：如果正在重置，禁止向底层发送动作
+                    # Block outgoing actions while reset is active.
                     if reset_event.is_set():
                         continue
                         
@@ -381,32 +381,32 @@ def main():
                     if stop_event.is_set(): break
                     
                     # ==========================================
-                    # 🌟 状态改变：执行安全的硬重置与时钟校准
+                    # Handle task/object changes with a safe reset and clock recalibration.
                     # ==========================================
                     if state_changed:
                         cprint(f"\n[🔄 状态切换] 检测到指令变更，正在复位硬件环境...", "yellow", attrs=['bold'])
                         
-                        # 1. 激活重置锁，拦截后台执行线程
+                        # 1. Enable the reset lock to block the execution thread.
                         reset_event.set()
-                        # 2. 清空当前队列残留的所有未执行动作
+                        # 2. Clear any queued but unexecuted actions.
                         action_queue.clear()
-                        # 3. 阻塞式执行硬件复位
+                        # 3. Run a blocking hardware reset.
                         env.reset()
-                        # 4. 解开执行锁
+                        # 4. Release the execution lock.
                         reset_event.clear()
                         
-                        # 5. 【核心】重新校准基准时钟，防止后续动作时间戳彻底错乱
+                        # 5. Recalibrate the time origin after reset latency.
                         T0_GLOBAL = time.time()
                         current_obs_tick = 0
                         
-                        # 6. 更新 Prompt 与 Embedding 上下文
+                        # 6. Refresh prompt and embedding context.
                         cond_prompt, uncond_prompt, prompt_emb = update_prompt_state(
                             current_task, current_obj, args.t5_emb_dir
                         )
                         cprint(f"✅ [复位完成] Task: {current_task} | Object: {current_obj}", "magenta", attrs=['bold'])
                         cprint(f"➜ 新指令: {cond_prompt}\n", "yellow")
                         
-                        # 7. 跳过本轮剩余逻辑，利用全新的 T0_GLOBAL 进行下一次干净的观测
+                        # 7. Skip the stale cycle and start from a fresh observation.
                         continue
                     
                     target_obs_time = T0_GLOBAL + current_obs_tick * dt

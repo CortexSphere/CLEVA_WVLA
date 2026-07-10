@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==============================================================================
-# 默认配置区域 (可以通过命令行参数覆盖)
+# Default configuration; command-line flags may override these values.
 # ==============================================================================
 CONFIG_NAME="pi05_marvin_wuji"
 EXP_NAME="pi05_marvin_wuji"
@@ -34,8 +34,8 @@ echo "Exp Name:  $EXP_NAME"
 echo "Processes: $NPROC_PER_NODE"
 echo "========================================================================"
 
-# 激活虚拟环境
+# Activate the policy virtual environment.
 source venv/policy/bin/activate
 
-# 调用具体的训练执行脚本，并将参数传递进去
+# Delegate to the OpenPI training script with parsed arguments.
 bash vla_policy/openpi/scripts/train_pytorch.sh "$CONFIG_NAME" "$EXP_NAME" "$NPROC_PER_NODE"

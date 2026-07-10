@@ -29,7 +29,7 @@ import random
 import re
 
 from viva_model import VivaModel
-# 新增导入 viva_collate_fn 用于多线程组装 Batch
+
 from viva_dataset import VivaDataset, compute_dataset_state_stats, viva_collate_fn
 
 logging.basicConfig(
@@ -116,27 +116,27 @@ def load_video_frames(video_dir, episode_idx):
 
 def decode_norm_to_true_physical(norm_val: float, c_fail: float) -> float:
     """
-    连续两次逆变换：将神经网络最终输出的 [0, 1] 解码回真实的物理时间代价
+    Decode a normalized network output back to physical time cost.
     1. Norm [0, 1] -> SymLog
     2. SymLog -> True Physical Steps
     """
     symlog_min = -float(np.log(c_fail + 1.0))
     symlog_max = 0.0
     
-    # [0.0, 1.0] 的截断保护
+
     norm_val = max(0.0, min(1.0, norm_val))
     
-    # 线性映射回 SymLog 域
+
     symlog_val = norm_val * (symlog_max - symlog_min) + symlog_min
     
-    # 逆向 SymLog 膨胀，还原回绝对原生的物理 R_t (例如 -150.0 步)
+
     true_physical_val = np.sign(symlog_val) * (np.exp(np.abs(symlog_val)) - 1.0)
     return float(true_physical_val)
 
 
 def encode_true_physical_to_norm(true_val: float, c_fail: float) -> float:
     """
-    正向变换（用于在图表渲染时逆向推导，显示悬浮的 Norm 值）
+    Encode physical cost to normalized space for visualization labels.
     """
     symlog_min = -float(np.log(c_fail + 1.0))
     symlog_max = 0.0
@@ -151,8 +151,7 @@ def encode_true_physical_to_norm(true_val: float, c_fail: float) -> float:
 @torch.no_grad()
 def infer_episode(model, dataset, ep_info, t5_embeddings: Dict[int, torch.Tensor], device, num_inference_steps=1, infer_batch_size=16, c_fail_map=None, num_workers=4):
     """
-    利用 DataLoader + num_workers 开启多线程预取，解决 CPU 解析图片瓶颈。
-    并在获取预测值后实时在线逆向解码为物理步数曲线。
+    Prefetch samples with DataLoader workers and decode predictions online.
     """
     global_start = ep_info["global_start"]
     ep_len = ep_info["episode_length"]
@@ -171,11 +170,11 @@ def infer_episode(model, dataset, ep_info, t5_embeddings: Dict[int, torch.Tensor
 
     current_c_fail = c_fail_map.get(task_id, c_fail_map.get(-1, 1000.0)) if c_fail_map else 1000.0
 
-    # 创建 Subset 提取当前 Episode 的所有帧
+
     ep_indices = list(range(global_start, global_start + ep_len))
     ep_subset = Subset(dataset, ep_indices)
     
-    # 开启多线程预取流
+
     loader = DataLoader(
         ep_subset, 
         batch_size=infer_batch_size, 
@@ -202,10 +201,10 @@ def infer_episode(model, dataset, ep_info, t5_embeddings: Dict[int, torch.Tensor
             num_inference_steps=num_inference_steps,
         )
         
-        # 获取原生的 [0.0, 1.0] 特征值
+
         raw_preds = output["value"].float().cpu().numpy()
         
-        # 🌟 核心修改 1：在此处立刻应用逆变换，将曲线完全拉伸、映射回到最真实的原始物理区间
+
         batch_preds = [decode_norm_to_true_physical(float(p), current_c_fail) for p in raw_preds]
         predictions.extend(batch_preds)
 
@@ -236,26 +235,26 @@ def render_video(frames, predictions, output_path, c_fail, fps=30, title=""):
     if title:
         ax_video.set_title(title, fontsize=10)
 
-    # 🌟 核心修改 2：自适应重塑 Y 轴坐标系，完全退化到真实的原始负数物理区间
+
     ax_plot = fig.add_subplot(gs[1, 0])
     ax_plot.set_xlim(0, T)
     ax_plot.set_ylim(-c_fail * 1.05, c_fail * 0.05)
     ax_plot.set_xlabel("Timestep", fontsize=8)
     ax_plot.set_ylabel("Remaining Steps (Raw Value)", fontsize=8)
     
-    # 🌟 在真实的物理网格上均匀划分 5 条辅助刻度线
+
     physical_ticks = np.linspace(0.0, -c_fail, 5)
     for tick in physical_ticks:
         ax_plot.axhline(tick, color="black", linewidth=0.4, linestyle="--", alpha=0.3)
 
     xs = np.arange(T)
-    actual_preds = predictions  # 这里面目前是绝对真实的负数步数曲线
+    actual_preds = predictions
 
     ax_plot.plot(xs, actual_preds, color="lightgray", alpha=0.4, linewidth=0.8)
     line_cur, = ax_plot.plot([], [], color="green", linewidth=1.5)
     vline = ax_plot.axvline(0, linestyle="--", color="gray", linewidth=0.8, alpha=0.6)
 
-    # 动态双域信息屏
+
     text_info = ax_plot.text(0.02, 0.85, "", transform=ax_plot.transAxes, 
                              fontsize=9, color="darkgreen", 
                              bbox=dict(facecolor='white', alpha=0.8, edgecolor='none', pad=2))
@@ -278,7 +277,7 @@ def render_video(frames, predictions, output_path, c_fail, fps=30, title=""):
         line_cur.set_data(xs[: t + 1], actual_preds[: t + 1])
         vline.set_xdata([t, t])
         
-        # 实时根据物理曲线的值，正向推算出高斯 Norm 值，进行双域同步监控
+
         true_val = actual_preds[t]
         norm_val = encode_true_physical_to_norm(true_val, c_fail)
         text_info.set_text(f"True Steps: {true_val:.1f} | Norm: {norm_val:.3f}")
@@ -376,7 +375,7 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     config = OmegaConf.load(args.config)
 
-    # 解析 c_fail
+
     c_fail_map = {}
     c_fail_default = 1000.0
     try:

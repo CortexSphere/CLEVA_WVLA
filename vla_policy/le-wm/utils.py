@@ -6,17 +6,17 @@ from lightning.pytorch.callbacks import Callback
 
 def get_img_preprocessor(source: str, target: str, img_size: int = 224):
     imagenet_stats = dt.dataset_stats.ImageNet
-    # 仅保留图像标准化（减均值除方差），直接返回！
+
     to_image = dt.transforms.ToImage(**imagenet_stats, source=source, target=target)
     
-    # 删掉了充满 Bug 且多余的 Resize 和 Compose
+
     return to_image
 
 
 def get_column_normalizer(dataset, source: str, target: str, save_dir: str = None):
     """
-    计算数据集的统计量。
-    针对 action 字段，将其计算得到的原始均值和方差序列化保存，供下游 VLA 模型显式数值桥接使用。
+    Compute dataset statistics for one column.
+    Persist action mean and standard deviation for downstream VLA bridges.
     """
     col_data = dataset.get_col_data(source)
     data = torch.from_numpy(np.array(col_data))
@@ -24,7 +24,7 @@ def get_column_normalizer(dataset, source: str, target: str, save_dir: str = Non
     mean = data.mean(0, keepdim=True).clone()
     std = data.std(0, keepdim=True).clone()
 
-    # 🌟 持久化 LeWM 的动作归一化统计量
+
     if source == "action" and save_dir is not None:
         save_path = Path(save_dir) / "lewm_action_norm_stats.pt"
         save_path.parent.mkdir(parents=True, exist_ok=True)

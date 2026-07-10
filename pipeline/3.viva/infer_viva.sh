@@ -1,18 +1,18 @@
 #!/bin/bash
 
 # ==============================================================================
-# 默认配置区域 (可通过命令行参数覆盖)
+# Default configuration; command-line flags may override these values.
 # ==============================================================================
 DATASET_BASE_DIR="/mnt/disk1/dataset/datasets_fr3_gripper"
 CHECKPOINT_DIR="/mnt/disk1/checkpoint/viva_fr3_gripper"
 T5_DIR="/home/cyc/workspace/ViVa/t5_embeddings/fr3_gripper"
 CONFIG_PATH="config/train_fr3.yaml"
-# 推理必填的关键参数
+# Required inference parameters.
 STEP="44000"
 STATE_TXT="/mnt/disk1/checkpoint/viva_fr3_gripper/state_stats_cache_73545391.json"
 GPUS="0,1,2,3,4,5,6,7"
 
-# 动态下界 C_FAIL 参数
+# Dynamic C_FAIL lower-bound settings.
 C_FAIL_JSON='{"0": 6000, "1": 6000, "2": 6000, "3": 6000, "4": 6000, "5": 6000, "6": 6000, "7": 6000, "8": 3500, "9": 3500, "10": 3500, "11": 3500, "12": 3500, "13": 3500, "14": 3500, "15": 3500}'
 
 while [[ "$#" -gt 0 ]]; do
@@ -31,7 +31,7 @@ while [[ "$#" -gt 0 ]]; do
             echo "  --state_txt PATH     Path to state_stats_cache JSON file"
             echo "  --gpus LIST          GPUs for inference (e.g., '0,1,2,3')"
             echo "  --ckpt_dir PATH      Base checkpoint directory"
-            # (省略其他基础参数帮助)
+            # Additional common options are omitted here.
             exit 0
             ;;
         *) echo "[Error] Unknown parameter: $1"; exit 1 ;;

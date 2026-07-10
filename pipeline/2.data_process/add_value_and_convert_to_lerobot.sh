@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# 1. 设置初始默认值
+# 1. Set default paths and identifiers.
 DATASET_BASE_DIR="/mnt/disk1/dataset/datasets_fr3_gripper"
 REPO_NAME="fr3_gripper"
 
-# 2. 使用循环循环解析命令行输入参数
+# 2. Parse command-line overrides.
 while [[ "$#" -gt 0 ]]; do
     case $1 in
         --base_dir) DATASET_BASE_DIR="$2"; shift 2 ;;
@@ -26,12 +26,12 @@ while [[ "$#" -gt 0 ]]; do
     esac
 done
 
-# 3. 动态结合：如果没有单独指定子目录，则基于 base_dir 自动拼接
+# 3. Derive subdirectories from base_dir unless explicitly provided.
 SFT_DIR=${CUSTOM_SFT_DIR:-"${DATASET_BASE_DIR}/SFT"}
 ROLLOUT_DIR=${CUSTOM_ROLLOUT_DIR:-"${DATASET_BASE_DIR}/Autonomous_Rollouts"}
 OUTPUT_PARENT_DIR=${CUSTOM_OUTPUT_DIR:-"${DATASET_BASE_DIR}/lerobot_format_rl"}
 
-# 确保脚本发生任何错误时立即中断退出
+# Abort on the first command failure.
 set -e
 
 echo "========================================================================"
@@ -43,6 +43,6 @@ echo "LeRobot 输出路径:   $OUTPUT_PARENT_DIR"
 echo "Repo 命名空间:      $REPO_NAME"
 echo "========================================================================"
 
-# 后续 Python 调用代码保持原样...
+# Run value injection before LeRobot conversion.
 python3 pipeline/2.data_process/add_value_to_raw_data.py --sft_dir "$SFT_DIR" --rollout_dir "$ROLLOUT_DIR"
 python3 pipeline/2.data_process/conver_fr3_to_lerobot_v2_rl.py --sft_dir "$SFT_DIR" --rollout_dir "$ROLLOUT_DIR" --output_dir "$OUTPUT_PARENT_DIR" --repo_name "$REPO_NAME"

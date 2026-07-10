@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==============================================================================
-# 默认配置区域 (可以通过命令行参数覆盖)
+# Default configuration; command-line flags may override these values.
 # ==============================================================================
 CONFIG="real_world/cfg/fr3_gripper_gello.yaml"
 TASK="task1"
@@ -10,9 +10,9 @@ DT="0.02"
 ARM_F_CUT="3.0"
 HEADLESS="True"
 CFG_WEIGHT="1.5"
-# 默认模式：支持 hg_dagger 或 rollout
+# Default execution mode: hg_dagger or rollout.
 MODE="hg_dagger"
-# 结合前序管线推导出的默认 T5 缓存目录
+# Default T5 cache directory produced by earlier pipeline stages.
 T5_EMB_DIR="/home/meituan/workspace/policy_env/vla_policy/ViVa/t5_embeddings/fr3_gripper"
 
 while [[ "$#" -gt 0 ]]; do
@@ -25,7 +25,7 @@ while [[ "$#" -gt 0 ]]; do
         --headless) HEADLESS="$2"; shift 2 ;;
         --cfg_weight) CFG_WEIGHT="$2"; shift 2 ;;
         --t5_emb_dir) T5_EMB_DIR="$2"; shift 2 ;;
-        --mode) MODE="$2"; shift 2 ;; # 🌟 新增可选运行模式解析
+        --mode) MODE="$2"; shift 2 ;; # Optional execution mode.
         -h|--help)
             echo "Usage: $0 [options]"
             echo "  --config PATH      Path to hardware YAML config"
@@ -57,12 +57,12 @@ echo "T5 Emb Dir:  $T5_EMB_DIR"
 echo "Mode:        $MODE"
 echo "========================================================================"
 
-# 激活推理与部署环境
+# Activate the deployment environment.
 source venv/deploy/bin/activate || echo "Warning: Virtual environment activation failed."
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export PYTHONPATH="${PROJECT_ROOT}:$PYTHONPATH"
 
-# 启动 PT2 异步物理动作评估及混合遥操作客户端
+# Start the PT2 asynchronous robot client.
 # python3 pipeline/8.start_robot_client/eval_mixed_teleop.py \
 #     --config "$CONFIG" \
 #     --task "$TASK" \

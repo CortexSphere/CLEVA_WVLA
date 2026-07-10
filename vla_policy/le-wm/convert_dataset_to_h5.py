@@ -10,12 +10,12 @@ from tqdm import tqdm
 import argparse
 
 # =====================================================================
-# 1. 命令行参数定义
+
 # =====================================================================
 parser = argparse.ArgumentParser()
 parser.add_argument("--data_dir", type=str, required=True, help="数据集根目录")
 parser.add_argument("--output_h5", type=str, required=True, help="输出的h5文件路径")
-# 新增：VAE 模型参数（如果是 54 维的 marvin_wuji 则必须传入）
+
 parser.add_argument("--vae_ckpt_path", type=str, default="", help="手部 VAE 模型路径")
 parser.add_argument("--vae_bounds_path", type=str, default="", help="手部 VAE 归一化边界路径")
 args = parser.parse_args()
@@ -27,7 +27,7 @@ OUTPUT_H5_PATH = args.output_h5
 TARGET_IMG_SIZE = (224, 224) 
 
 # =====================================================================
-# 2. VAE 编解码器单例 (直接嵌入你的逻辑)
+
 # =====================================================================
 class VAECodecSingleton:
     _autoencoders = None
@@ -56,29 +56,29 @@ class VAECodecSingleton:
         return cls._autoencoders, cls._bounds
 
 def encode_54_to_32(raw_array, autoencoders, bounds):
-    """批量将 54 维原生空间压缩到 32 维潜空间"""
+    """Batch-encode 54-D raw joint vectors into the 32-D latent action space."""
     if raw_array.ndim == 1:
         raw_array = raw_array[np.newaxis, :]
 
-    # 严格按数据集原始顺序提取：左臂(7) -> 右臂(7) -> 左手(20) -> 右手(20)
+
     left_arm   = raw_array[:, 0:7]
     right_arm  = raw_array[:, 7:14]
     left_hand  = torch.as_tensor(raw_array[:, 14:34], dtype=torch.float32)
     right_hand = torch.as_tensor(raw_array[:, 34:54], dtype=torch.float32)
 
-    # 左手归一化并编码为 9 维潜变量
+
     d_min_l, d_max_l = bounds["wuji_left"]["min"], bounds["wuji_left"]["max"]
     lh_norm = (left_hand - d_min_l) / (d_max_l - d_min_l) * 2.0 - 1.0
     with torch.no_grad():
         _, lh_latent, _ = autoencoders["wuji_left"].encode(lh_norm)
 
-    # 右手归一化并编码为 9 维潜变量
+
     d_min_r, d_max_r = bounds["wuji_right"]["min"], bounds["wuji_right"]["max"]
     rh_norm = (right_hand - d_min_r) / (d_max_r - d_min_r) * 2.0 - 1.0
     with torch.no_grad():
         _, rh_latent, _ = autoencoders["wuji_right"].encode(rh_norm)
 
-    # 潜空间 32 维：左臂(7) + 左手潜(9) + 右臂(7) + 右手潜(9)
+
     encoded = np.concatenate(
         [left_arm, lh_latent.numpy(), right_arm, rh_latent.numpy()],
         axis=1
@@ -86,7 +86,7 @@ def encode_54_to_32(raw_array, autoencoders, bounds):
     return encoded
 
 # =====================================================================
-# 3. 视频与 Episode 处理逻辑
+
 # =====================================================================
 def extract_video_frames(video_path, target_length, need_crop=False):
     if not video_path.exists():
@@ -98,7 +98,7 @@ def extract_video_frames(video_path, target_length, need_crop=False):
         if not ret: break
         frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         
-        # 针对鱼眼的显式中心裁剪
+
         if need_crop:
             frame = frame[:, 80:560]  
 
@@ -142,7 +142,7 @@ def process_episode(ep_path):
     actions = np.array(actions, dtype=np.float32)    
     
     # =========================================================================
-    # 🌟 核心对齐 1：判断并执行 VAE 潜空间降维 (54维 -> 32维)
+
     # =========================================================================
     if states.shape[-1] == 54:
         if not args.vae_ckpt_path or not args.vae_bounds_path:
@@ -152,17 +152,17 @@ def process_episode(ep_path):
         actions = encode_54_to_32(actions, autoencoders, bounds)
 
     # =========================================================================
-    # 🌟 核心对齐 2：物理状态增量 (Delta Action) 计算
-    # 完全映射 OpenPI Transform 中的 _transforms.DeltaActions(mask) 逻辑
+
+
     # =========================================================================
     actions_delta = actions.copy()
     current_dim = states.shape[-1]
     
     if current_dim == 7:
-        # 单臂 (fr3_gripper)：前 6 维是 Delta，第 7 维绝对值
+
         actions_delta[:, :6] = actions[:, :6] - states[:, :6]
     elif current_dim == 32:
-        # 双臂 (marvin_wuji)：0~6维(左臂) 和 16~22维(右臂) 是 Delta，手部潜空间是绝对值
+
         actions_delta[:, 0:7] = actions[:, 0:7] - states[:, 0:7]
         actions_delta[:, 16:23] = actions[:, 16:23] - states[:, 16:23]
     else:

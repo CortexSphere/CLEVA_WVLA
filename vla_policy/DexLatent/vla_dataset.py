@@ -7,7 +7,7 @@ from tqdm import tqdm
 
 class WujiRealDataset(Dataset):
     """
-    解析 VLA 数据集，提取纯手部关节数据（流式加载优化版）
+    Stream VLA episodes and extract hand-only joint observations.
     """
     def __init__(self, root_dir: str):
         self.root_path = Path(root_dir).expanduser().resolve()
@@ -25,8 +25,8 @@ class WujiRealDataset(Dataset):
                     data = json.load(f)
                     joints = data["robot_joints"]
                     
-                    # 🛠️ 修复切片索引：
-                    # 0-6: 左臂, 7-13: 右臂, 14-33: 左手(20), 34-53: 右手(20)
+
+
                     self.qpos_left.append(joints[14:34])
                     self.qpos_right.append(joints[34:54])
                     parsed_count += 1
@@ -37,7 +37,7 @@ class WujiRealDataset(Dataset):
             print("Warning: No low_dim_data.json successfully parsed!")
             return
             
-        # 转换为 Tensor，形状 (N, 20)
+
         self.tensor_left = torch.tensor(self.qpos_left, dtype=torch.float32)
         self.tensor_right = torch.tensor(self.qpos_right, dtype=torch.float32)
         
@@ -55,6 +55,6 @@ class WujiRealDataset(Dataset):
 
 def get_real_dataloader(root_dir: str, batch_size: int) -> DataLoader:
     dataset = WujiRealDataset(root_dir)
-    # 打乱顺序以保证训练的随机性
+
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, drop_last=True)
     return loader

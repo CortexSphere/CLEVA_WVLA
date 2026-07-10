@@ -6,7 +6,7 @@ from pathlib import Path
 from tqdm import tqdm
 
 def parse_urdf_limits(urdf_path: Path) -> dict:
-    """解析 URDF，提取所有 revolute 关节的 lower 和 upper limit"""
+    """Parse URDF joint limits."""
     limits = {}
     if not urdf_path.exists():
         print(f"  [Error] URDF not found: {urdf_path}")
@@ -25,7 +25,7 @@ def parse_urdf_limits(urdf_path: Path) -> dict:
     return limits
 
 def get_joint_names(side: str) -> list:
-    """生成 20 个关节的标准名称列表"""
+    """Return the canonical 20-joint name list for one hand."""
     names = []
     for finger in range(1, 6):
         for joint in range(1, 5):
@@ -39,12 +39,12 @@ def main():
     parser.add_argument("--right_urdf", type=str, default="Assets/wuji_hand/right.urdf", help="Path to right hand URDF")
     args = parser.parse_args()
 
-    # 1. 解析 URDF 极限值
+    # Parse URDF joint limits.
     print(">>> 1. Parsing URDF Limits...")
     left_urdf_limits = parse_urdf_limits(Path(args.left_urdf))
     right_urdf_limits = parse_urdf_limits(Path(args.right_urdf))
     
-    # 2. 遍历数据集提取极值
+
     print(f"\n>>> 2. Scanning Dataset: {args.dataset_dir} ...")
     dataset_path = Path(args.dataset_dir).expanduser().resolve()
     
@@ -66,7 +66,7 @@ def main():
         print("No valid data found!")
         return
 
-    # 转换为 numpy 数组以快速计算极值
+
     left_arr = np.array(left_qpos_list)
     right_arr = np.array(right_qpos_list)
     
@@ -76,7 +76,7 @@ def main():
     right_min = np.min(right_arr, axis=0)
     right_max = np.max(right_arr, axis=0)
 
-    # 3. 对比并输出报告
+
     def print_report(side: str, data_min, data_max, urdf_limits):
         print(f"\n{'='*80}")
         print(f" PROBE REPORT: WUJI {side.upper()} HAND ")
@@ -93,7 +93,7 @@ def main():
             
             u_min, u_max = urdf_limits.get(j_name, (0.0, 0.0))
             
-            # 判断是否超出极限
+
             underflow = d_min < u_min
             overflow = d_max > u_max
             

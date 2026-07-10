@@ -32,7 +32,7 @@ from real_world.utils.robot_env import MultimodalRobotEnv
 from real_world.utils.precise_sleep import precise_wait
 from real_world.utils.keystroke_counter import KeystrokeCounter, KeyCode
 
-# 引入 UI组件 和 PT2 滤波器
+# UI and PT2 filtering utilities.
 from real_world.utils.data_record_utils import ImageDisplayer
 from real_world.utils.filter_algorithm import PT2Filter
 
@@ -47,7 +47,7 @@ EXECUTE_HORIZON = 25
 DENOISE_STEPS = 5
 NUM_CANDIDATES = 8
 
-# --- 调试日志系统初始化 ---
+# Debug trace logging.
 DEBUG_LOG_FILE = os.path.join(current_dir, f"async_pt2_trace_{int(time.time())}.log")
 T0_GLOBAL = None  
 
@@ -92,7 +92,7 @@ class ActionQueue:
             if len(now_actions) > 0:
                 start_action = None
                 
-                # 寻找融合的物理锚点：当前队列的首帧或刚被执行完的最后一帧
+                # Use the queued head or latest executed action as the blend anchor.
                 if self.queue:
                     start_action = self.queue[0][0]
                 elif self.last_popped_action is not None:
@@ -100,15 +100,15 @@ class ActionQueue:
 
                 if start_action is not None:
                     # ========================================================
-                    # 🛠️ 核心融合：使用 PT2 滤波器平滑拼接两个 Action Chunk
+                    # Smoothly bridge the old and new chunks with the PT2 filter.
                     # ========================================================
                     if self.pt2 is None:
                         self.pt2 = PT2Filter(initial_pos=start_action, f_cut=self.f_cut, dt=self.dt)
                     else:
-                        # 强制对齐起始位置至边界点，保留历史速度 (vel) 以确保 C1 连续性
+                        # Anchor position at the boundary while preserving velocity continuity.
                         self.pt2.pos = np.array(start_action, dtype=np.float64)
                         
-                    # 让整个新 Chunk 穿过滤波器，自然拟合出平滑的过渡曲线
+                    # Run the new chunk through the filter to form a smooth transition.
                     for i in range(len(now_actions)):
                         now_actions[i] = self.pt2.update(now_actions[i])
                     # ========================================================
@@ -122,8 +122,8 @@ class ActionQueue:
 
 class BackgroundDataLogger:
     """
-    后台高频记录线程：将环境图像保存为紧凑的 mp4，状态和时间戳保存为 npz。
-    从而为事后基于绝对时间的对齐（Interpolation / Nearest Search）提供数据源。
+    Background recorder for compact video and timestamped robot states.
+    The saved stream supports later absolute-time alignment.
     """
     def __init__(self, env, main_cam, fps=30):
         self.env = env
@@ -150,16 +150,16 @@ class BackgroundDataLogger:
             return
             
         os.makedirs(save_dir, exist_ok=True)
-        # 1. 存视频 (大幅省空间)
+        # 1. Save compact video frames.
         h, w, _ = self.frames[0].shape
         video_path = os.path.join(save_dir, "background_video.mp4")
         out = cv2.VideoWriter(video_path, cv2.VideoWriter_fourcc(*'mp4v'), self.fps, (w, h))
         for frame in self.frames:
-            # 环境读出来的可能是 RGB，存视频需 BGR
+            # Convert RGB observations to BGR for OpenCV video writing.
             out.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
         out.release()
         
-        # 2. 存高频状态与时间戳数据
+        # 2. Save high-frequency state and timestamp data.
         np.savez_compressed(
             os.path.join(save_dir, "background_state.npz"),
             timestamps=np.array(self.timestamps),
@@ -168,19 +168,19 @@ class BackgroundDataLogger:
         log_trace("LOGGER", f"✅ Background logs saved to: {save_dir}")
 
     def _record_loop(self):
-        # 持续死循环抓取最新的一帧
+        # Poll continuously for the newest frame.
         while not self.stop_event.is_set():
             obs = self.env.get_obs()
             current_ts = obs['timestamp'][-1]
             
-            # 如果时间戳更新了，说明抓到了新帧
+            # A newer timestamp means a new observation was captured.
             if current_ts > self.last_ts:
                 self.timestamps.append(current_ts)
                 self.states.append(obs['robot_joints'][-1].copy())
                 self.frames.append(obs[f'rgb_{self.main_cam}'][-1].copy())
                 self.last_ts = current_ts
                 
-            time.sleep(1.0 / (self.fps * 2)) # 以2倍速轮询防止漏帧
+            time.sleep(1.0 / (self.fps * 2)) # Poll at 2x FPS to avoid missed frames.
 
 def parse_cfg_value(val, default):
     if val is None: return default
@@ -218,7 +218,7 @@ def main():
         print(f"[Error] Object ID '{args.obj}' not found.")
         sys.exit(1)
         
-    # 获取 prompt
+    # Build prompts for conditional and unconditional CFG branches.
     base_prompt = get_task_instruction(task_name=args.task, obj_desc=obj_desc, prompt_style="short")
     cond_prompt = f"{base_prompt}. Advantage: positive".strip()
     uncond_prompt = base_prompt.strip()
@@ -226,7 +226,7 @@ def main():
     log_trace("MAIN", f"📝 Cond Prompt (CFG): {cond_prompt}")
     log_trace("MAIN", f"📝 Uncond Prompt (CFG): {uncond_prompt}")
     
-    # 🌟 核心：计算 Task Index 并加载对应的 T5 Embedding
+    # Resolve the task index and load its T5 embedding if available.
     prompt_emb = None
     task_idx = get_task_index(args.task, args.obj)
     
@@ -235,7 +235,7 @@ def main():
         pt_path = os.path.join(args.t5_emb_dir, f"fr3_task_{task_idx}.pt")
         if os.path.exists(pt_path):
             tensor = torch.load(pt_path, map_location="cpu").float()
-            # 自动降维到 1D
+            # Reduce embedding tensors to a single feature vector.
             if tensor.ndim == 3: 
                 tensor = tensor.mean(dim=1).squeeze(0)
             elif tensor.ndim == 2: 
@@ -283,7 +283,7 @@ def main():
     try: mp.set_start_method('spawn')
     except RuntimeError: pass
 
-    # 为 UI 准备虚拟状态变量 
+    # Prepare UI state placeholders.
     ui_state = mp.Value('c', b'E') 
     ui_episode_counter = mp.Value('i', 0)
     action_idx = mp.Value('i', 0)   
@@ -372,26 +372,26 @@ def main():
             dt = env.dt
             epsilon = 1e-4
             
-            # 🌟 新增 1：启动后台记录器
+            # Start the background recorder.
             bg_logger = BackgroundDataLogger(env, main_cam=main_cam, fps=30)
             bg_logger.start()
             
-            # 🌟 新增 2：初始化推理日志字典
+            # Initialize the inference log buffers.
             inference_log = {
-                "planning_timestamps": [],   # 每次规划发起的绝对时间
-                "planning_states": [],       # 规划时的绝对物理状态
+                "planning_timestamps": [],   # Absolute time for each planning call.
+                "planning_states": [],       # Physical state at planning time.
                 "action_candidates": [],     # (N, H, D)
                 "trajectory_values": [],     # (N,)
                 "best_indices": [],          # ()
                 "chosen_actions": []         # (H, D)
             }
             
-            # 初始化带有 PT2 融合的 ActionQueue
+            # Initialize the PT2-smoothed action queue.
             action_queue = ActionQueue(dt=dt, f_cut=args.arm_f_cut)
             stop_event = threading.Event()
             
             
-            # --- 异步执行线程 (后台默默按 dt 执行) ---
+            # Background execution thread at dt cadence.
             def execution_thread():
                 while not stop_event.is_set() and action_idx.value < MAX_EPISODE_STEPS:
                     item = action_queue.get()
@@ -403,7 +403,7 @@ def main():
                     dispatch_time = target_time - dt
                     
                     if time.time() - dispatch_time > (dt / 2):
-                        continue # 过期保护
+                        continue # Drop stale actions.
 
                     precise_wait(dispatch_time, time_func=time.time)
                     env.exec_actions(action.reshape(1, -1), np.array([target_time]), mode=1)
@@ -428,7 +428,7 @@ def main():
                             break
                     if stop_event.is_set(): break
                     
-                    # 1. 严格时钟对齐拍照
+                    # 1. Capture observations on the control clock.
                     target_obs_time = T0_GLOBAL + current_obs_tick * dt
                     precise_wait(target_obs_time, time_func=time.time)
 
@@ -448,7 +448,7 @@ def main():
                     log_trace("STD", f"=== 循环 #{loop_counter} | 开始原生阻塞推理 ===")
                     infer_start_time = time.time()
 
-                    # 2. 调用最原始的 infer（无参考、无延迟修正）
+                    # 2. Run baseline inference without reference correction.
                     response = agent_dp.infer(
                         example, 
                         prev_action_chunk=None,      
@@ -470,26 +470,26 @@ def main():
                     infer_elapsed = time.time() - infer_start_time
                     log_trace("STD", f"推理完成 -> 耗时 {(infer_elapsed*1000):.1f}ms")
                     
-                    # 3. 计算时间漂移，向未来进行截断
+                    # 3. Trim stale actions according to inference latency.
                     robot_total_dim = len(obs['robot_joints'][-1])
                     full_action_chunk = response["actions"][:EXECUTE_HORIZON, :robot_total_dim]
                     
-                    # 计算这段时间内机器人“本该”走过多少帧
+                    # Estimate how many control frames elapsed during inference.
                     d_actual = math.ceil((infer_elapsed - epsilon) / dt)
                     d_actual = max(1, d_actual)
                     
-                    # 跳过生成的动作开头“已经过期”的部分
+                    # Skip the generated prefix that is already stale.
                     valid_idx = min(d_actual, EXECUTE_HORIZON - 1)
                     next_chunk = full_action_chunk[valid_idx:]
                     
-                    # 根据绝对时钟计算后续动作的时间戳
+                    # Assign absolute timestamps to the remaining actions.
                     base_target_time = target_obs_time + (1 + valid_idx) * dt
                     scheduled_times = base_target_time + np.arange(next_chunk.shape[0]) * dt
                     
-                    # 4. 把截断后的未来动作扔给 PT2 队列融合
+                    # 4. Merge valid future actions into the PT2 queue.
                     action_queue.merge(next_chunk, scheduled_times)
                     
-                    # 5. 更新物理主频计时器
+                    # 5. Advance the control-clock tick.
                     s_current = max(d_actual,EXECUTE_HORIZON)
                     #s_current = d_actual
                     current_obs_tick += s_current
@@ -502,16 +502,16 @@ def main():
             env.reset()
 
         finally:
-            # 🌟 新增 3：落盘保存所有数据
+            # Persist all synchronized logs.
             session_id = f"session_{int(time.time())}"
             save_dir = os.path.join(current_dir, "logs", session_id)
             os.makedirs(save_dir, exist_ok=True)
             
-            # 停止并保存后台连续数据
+            # Stop and save the continuous background stream.
             if 'bg_logger' in locals():
                 bg_logger.stop(save_dir)
                 
-            # 🌟 修复：安全检查 inference_log 是否存在，避免早期崩溃导致的 UnboundLocalError
+            # Guard against early failures before inference_log is initialized.
             if 'inference_log' in locals() and len(inference_log.get("planning_timestamps", [])) > 0:
                 np.savez_compressed(
                     os.path.join(save_dir, "inference_log.npz"),

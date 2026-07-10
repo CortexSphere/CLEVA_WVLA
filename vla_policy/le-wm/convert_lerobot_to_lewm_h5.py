@@ -11,7 +11,7 @@ import argparse
 import av
 
 # =====================================================================
-# 1. 命令行参数定义
+
 # =====================================================================
 parser = argparse.ArgumentParser()
 parser.add_argument("--lerobot_dir", type=str, required=True, help="LeRobot 数据集根目录 (包含 meta, data, videos)")
@@ -26,7 +26,7 @@ T5_EMB_DIR = Path(args.t5_emb_dir)
 TARGET_IMG_SIZE = (args.img_size, args.img_size)
 
 # =====================================================================
-# 2. 预计算 T5 Embedding 加载器
+
 # =====================================================================
 class PrecomputedT5Loader:
     _cache = {}
@@ -40,7 +40,7 @@ class PrecomputedT5Loader:
         if not pt_path.exists():
             raise FileNotFoundError(f"❌ 找不到任务 {task_idx} 的 T5 embedding 文件: {pt_path}")
         
-        # 🌟 核心修复 1：加载后立即调用 .float()，防止 pt 文件自带 bfloat16
+
         tensor = torch.load(pt_path, map_location="cpu").float()
         
         if tensor.ndim == 3:
@@ -58,27 +58,27 @@ class PrecomputedT5Loader:
         return emb
 
 # =====================================================================
-# 3. 视频与 Parquet 处理逻辑
+
 # =====================================================================
 def extract_video_frames(video_path, target_length):
     if not video_path.exists():
         raise FileNotFoundError(f"❌ 找不到视频文件: {video_path}")
     
     frames = []
-    # 🌟 换用 PyAV，这是 LeRobot 官方使用的原生 AV1 解码库，彻底告别 OpenCV 报错
+    # Use PyAV for LeRobot-compatible decoding.
     with av.open(str(video_path)) as container:
         stream = container.streams.video[0]
         for frame in container.decode(stream):
-            # 直接提取为 RGB24 格式的 Numpy 数组
+            # Extract frames as RGB24 NumPy arrays.
             img = frame.to_ndarray(format='rgb24')
             
-            # 分辨率对齐
+
             if img.shape[:2] != TARGET_IMG_SIZE:
                 img = cv2.resize(img, (TARGET_IMG_SIZE[1], TARGET_IMG_SIZE[0]), interpolation=cv2.INTER_AREA)
             
             frames.append(img)
             
-            # 🌟 提速优化：只要读够了目标帧数，立即中断解码，不浪费 CPU
+
             if len(frames) >= target_length:
                 break
 
@@ -93,33 +93,33 @@ def process_lerobot_episode(ep_idx, ep_chunk):
     
     df = pd.read_parquet(parquet_path)
     
-    # 🌟 核心修复 2：终极防御版浮点转换函数
+
     def force_to_float32(arr):
         """
-        强制调用 python 原生的 float() 函数，扒掉所有诸如 ml_dtypes.bfloat16 的伪装外衣，
-        彻底规避 PyTorch / NumPy 不支持的标量异常。
+        Coerce scalar-like values through Python float() before packing.
+        This avoids dtype edge cases that PyTorch or NumPy cannot serialize directly.
         """
         out = []
         for row in arr:
             if hasattr(row, "detach"): 
-                # 如果混入了 PyTorch Tensor
+                # Handle PyTorch tensors.
                 out.append(row.detach().cpu().float().numpy())
             elif np.isscalar(row): 
-                # 如果是标量 (Scalar)
+
                 out.append(float(row))
             else: 
-                # 如果是列表或 1D NumPy 数组
-                # 显式遍历并强转为原生 float
+
+
                 out.append([float(x) for x in row])
         
         return np.array(out, dtype=np.float32)
 
-    # 处理 states
+
     states = force_to_float32(df['observation.state'].values)
-    # 处理 actions
+
     actions = force_to_float32(df['action'].values)
     
-    # 提取 4B 模型预测 Value
+
     if 'model_prediction' in df.columns:
         values = force_to_float32(df['model_prediction'].values)
         if values.ndim == 1:
@@ -128,12 +128,12 @@ def process_lerobot_episode(ep_idx, ep_chunk):
         print(f"⚠️ Episode {ep_idx} 缺少 model_prediction")
         return None
 
-    # 提取语言特征
+
     task_idx = int(df['task_index'].iloc[0])
     prompt_emb_single = PrecomputedT5Loader.get_embedding(task_idx, T5_EMB_DIR)
     prompt_embs = np.tile(prompt_emb_single, (len(states), 1)).astype(np.float32)
 
-    # Delta Actions 转化
+    # Convert to delta actions.
     actions_delta = actions.copy()
     if states.shape[-1] == 7:
         actions_delta[:, :6] = actions[:, :6] - states[:, :6]
@@ -169,7 +169,7 @@ def process_lerobot_episode(ep_idx, ep_chunk):
     return states, actions_delta, values, prompt_embs, pixels_data, aligned_length
 
 # =====================================================================
-# 4. 组装 HDF5 & 构建虚拟数据集 (VDS)
+
 # =====================================================================
 def convert_and_link():
     info_path = DATASET_ROOT / "meta/info.json"
@@ -201,7 +201,7 @@ def convert_and_link():
             traj_key = f"traj_{global_ep_idx}"
             grp = h5f.create_group(traj_key)
             
-            # 写入数据并开启压缩
+
             grp.create_dataset("action", data=actions_delta, compression="gzip")
             grp.create_dataset("state", data=states, compression="gzip")
             grp.create_dataset("value", data=values, compression="gzip")
@@ -215,7 +215,7 @@ def convert_and_link():
             global_ep_idx += 1
             
         # ==========================================
-        # �� 构建 LeWM 强依赖的 Virtual Datasets (VDS)
+        # Build LeWM-required virtual datasets.
         # ==========================================
         ep_lens_arr = np.array(ep_lens, dtype=np.int64)
         ep_offsets_arr = np.zeros_like(ep_lens_arr)

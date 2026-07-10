@@ -18,8 +18,8 @@ logger = logging.getLogger("openpi")
 
 class CLEVA_WVLA(PI0Pytorch):
     """
-    OpenPI 与 LeWM 物理引擎的完美桥接。
-    利用流匹配生成候选动作，并调用 LeWM 的 get_cost (内置蒙特卡洛+悲观价值推演) 进行终极决策。
+    Bridge OpenPI action sampling with the LeWM dynamics evaluator.
+    Samples candidates with flow matching and lets LeWM choose the final action.
     """
     def __init__(self, config):
         super().__init__(config)
@@ -88,23 +88,6 @@ class CLEVA_WVLA(PI0Pytorch):
         else:
             logging.info("✈️ Inference Mode: LEWM is bypassed for light-weight execution.")
             
-    def load_state_dict(self, state_dict, strict=True, assign=False):
-        """
-        重写 load_state_dict，安全过滤权重。
-        拦截并剥离 checkpoint 中关于 lewm 的权重，防止覆盖当前实例化的独立物理引擎。
-        """
-        # 1. 过滤掉所有以 'lewm.' 开头的 key
-        filtered_dict = {k: v for k, v in state_dict.items() if not k.startswith("lewm.")}
-        
-        # 2. 顺便过滤掉代码一种特有的双价值头等无用权重（避免满屏 warning，虽然 strict=False 也能兼容）
-        keys_to_ignore = ["value_head_1", "value_head_2", "text_pma_pooler", "value_bin_centers", "adv_token_ids"]
-        for ignore_key in keys_to_ignore:
-            filtered_dict = {k: v for k, v in filtered_dict.items() if not k.startswith(ignore_key)}
-
-        logger.info(f"🛡️ [Weight Loading] Successfully filtered out lewm & train-only heads from checkpoint.")
-        
-        # 3. 将干净的权重字典交还给底层加载逻辑
-        return super().load_state_dict(filtered_dict, strict=strict, assign=assign)
     def train(self, mode=True):
         super().train(mode)
         if hasattr(self, 'lewm') and self.lewm is not None:
@@ -138,7 +121,7 @@ class CLEVA_WVLA(PI0Pytorch):
             img = normalize_transform(img)
             info_dict[lewm_key] = img.unsqueeze(1).unsqueeze(1).to(device=device, dtype=target_dtype)
             
-        # 🌟 核心修改 1：提取 T5 语言指令特征，装填进 info_dict，作为激活 get_cost 价值网络的钥匙
+
         if hasattr(observation, "prompt_emb") and observation.prompt_emb is not None:
             info_dict["prompt_emb"] = observation.prompt_emb.to(device=device, dtype=target_dtype)
             
@@ -152,7 +135,7 @@ class CLEVA_WVLA(PI0Pytorch):
         return act_lewm 
 
     def _expand_kv_cache(self, past_key_values, N):
-        """展平 KV Cache 用于 MPC 批量推演"""
+        """Expand the KV cache across MPC candidates."""
         if past_key_values is None: return None
         expanded_kv = []
         for layer_kv in past_key_values:
@@ -161,7 +144,7 @@ class CLEVA_WVLA(PI0Pytorch):
         return tuple(expanded_kv)
 
     def forward(self, observation, actions, noise=None, time=None):
-        """流匹配训练及 LeWM 轨迹蒸馏"""
+        """Run flow-matching training with LeWM trajectory distillation."""
         images, img_masks, lang_tokens, lang_masks, state = self._preprocess_observation(observation, train=True)
 
         if noise is None: noise = self.sample_noise(actions.shape, actions.device)
@@ -216,7 +199,7 @@ class CLEVA_WVLA(PI0Pytorch):
                 lewm_model = getattr(self.lewm, "model", self.lewm)
                 HS = getattr(lewm_model.predictor, "num_frames", 3)
                 
-                # 训练时仅做 M=1 的确定性推演进行蒸馏
+
                 out_gt = lewm_model.rollout(info, lewm_a_gt.unsqueeze(1), history_size=HS, num_samples=1)
                 z_gt = out_gt["predicted_emb"][:, 0, 1:, :] 
             
@@ -248,9 +231,7 @@ class CLEVA_WVLA(PI0Pytorch):
 
     @torch.no_grad()
     def sample_actions(self, device, observation_cond, observation_uncond=None, noise=None, num_steps=10, num_candidates=16, cfg_weight=1.5) -> Tensor:
-        """
-        集成 Batched CFG 流匹配生成，并一键调用 LeWM 的 get_cost。
-        """
+        """Run batched CFG flow sampling and call LeWM get_cost."""
         bsize = observation_cond.state.shape[0] 
         N = num_candidates if self.lewm is not None else 1
         
@@ -336,37 +317,37 @@ class CLEVA_WVLA(PI0Pytorch):
             time += dt
 
         # ==========================================================
-        # 🌟 核心修改 3：调用 LeWM 黑盒 API (get_cost) 完成决策
+
         # ==========================================================
         if self.lewm is not None and N > 1:
             actions_reshaped = x_t.view(bsize, N, self.config.action_horizon, self.config.action_dim)
             eval_horizon = min(self.config.action_horizon, getattr(self.config, "max_bptt_steps", self.config.action_horizon))
             actions_for_eval = actions_reshaped[:, :, :eval_horizon, :]
             
-            # 桥接候选动作到 LeWM 空间 (B, N, T, 7)
+
             lewm_actions = self._bridge_action_openpi_to_lewm(actions_for_eval)
             
-            # 提取包含 prompt_emb 的上下文
+
             info = self.get_lewm_info_dict(observation_cond, device)
             lewm_model = getattr(self.lewm, "model", self.lewm)
             
-            # 🚀 API 一键调用：获取 Cost (-Q_values)
-            # 内部会自动探测 prompt_emb，触发 rollout 的 M=8 蒙特卡洛推演与悲观评分
+
+
             costs = lewm_model.get_cost(info, lewm_actions)  # Shape: (B, N)
             
-            # 选择 Cost 最低的候选者（即 Q 收益最高的）
+
             best_idx = costs.argmin(dim=1)
             best_actions = actions_reshaped[torch.arange(bsize), best_idx]
             
-            # 返回结构化字典供外层分析
+
             return {
                 "action": best_actions,
                 "action_candidates": actions_reshaped,
-                "trajectory_values": -costs,  # 负负得正，还原为真实 Q 值
+                "trajectory_values": -costs,
                 "best_candidate_idx": best_idx
             }
 
-        # 降级：无 LeWM 时默认选第一个动作
+
         actions = x_t.view(bsize, N, -1, self.config.action_dim)[:, 0]
         return {
             "action": actions,

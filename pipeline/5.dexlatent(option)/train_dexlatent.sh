@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ==============================================================================
-# 默认配置区域 (可以通过命令行参数覆盖)
+# Default configuration; command-line flags may override these values.
 # ==============================================================================
 DATASET_DIR="/home/meituan/workspace/datasets_marvin_wuji/SFT"
 TRAIN_STEPS=20000
@@ -33,13 +33,13 @@ echo "Train Steps:  $TRAIN_STEPS"
 echo "Batch Size:   $BATCH_SIZE"
 echo "========================================================================"
 
-# 进入工作目录
+# Enter the DexLatent workspace.
 cd vla_policy/DexLatent || { echo "[Error] Directory vla_policy/DexLatent not found!"; exit 1; }
 
-# 激活专属虚拟环境
+# Activate the DexLatent virtual environment.
 source .venv/bin/activate || echo "Warning: Virtual environment activation failed. Make sure .venv exists."
 
-# 启动底层微调脚本
+# Launch the fine-tuning script.
 echo -e "\n🔹 Starting DexLatent Finetuning..."
 python3 finetune.py \
     --dataset_dir "$DATASET_DIR" \

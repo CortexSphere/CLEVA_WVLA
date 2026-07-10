@@ -28,7 +28,7 @@ from real_world.utils.keystroke_counter import KeystrokeCounter, Key, KeyCode
 from real_world.utils.data_record_utils import ImageDisplayer
 from real_world.utils.teleop_controllers import TrackerGloveController
 
-# 引入文本/任务索引相关的 Prompt 接口
+# Prompt helpers for task text and task-index lookup.
 from benchmark.prompts import get_obj_description, get_task_instruction, get_task_index
 from openpi_client.websocket_client_policy import WebsocketClientPolicy
 
@@ -44,7 +44,7 @@ def preprocess_image(image):
     return image
 
 def parse_cfg_value(val, default):
-    """安全解析 YAML 中的变量。如果是字符串则调用 eval，如果是原生对象则直接返回"""
+    """Parse YAML config values that may be literal strings."""
     if val is None: 
         return default
     if isinstance(val, str):
@@ -62,9 +62,9 @@ def str2bool(v):
 
 class ActionQueue:
     """
-    工业级级联融合队列
-    Stage 1: 绝对时域跨 Chunk 意图群集 (Temporal Ensembling)
-    Stage 2: 运动学时序二阶动态滤波 (PT2 Trajectory Smoothing)
+    Two-stage action queue for smooth policy execution.
+    Stage 1: temporal ensembling across queued chunks.
+    Stage 2: PT2 dynamics smoothing for outgoing trajectories.
     """
     def __init__(self, dt, f_cut=1.0, k_ema=0.3):
         self.queue = deque()
@@ -86,14 +86,14 @@ class ActionQueue:
                 return None
                 
     def reset_with_state(self, current_pos, horizon_steps=150):
-        """🌟 核心改进：预填充一段原地保持轨迹，维持硬件底层活跃控位，消除切换后的推理断流盲区"""
+        """Pre-fill a static hold segment to keep hardware control alive."""
         with self.lock:
             self.queue.clear()
             self.pt2_pos = np.array(current_pos, dtype=np.float64)
             self.pt2_vel = np.zeros_like(self.pt2_pos)
             self.last_popped_item = (np.copy(self.pt2_pos), 0.0, np.copy(self.pt2_vel))
             
-            # 使用真实墙上时钟向未来轴预填静态保持动作，维持 50Hz 刚性频率闭环
+            # Use wall-clock timestamps to preserve the 50 Hz control cadence.
             t_base = time.time()
             for i in range(horizon_steps):
                 t_target = t_base + (i + 1) * self.dt
@@ -105,7 +105,7 @@ class ActionQueue:
         dim_action = now_actions.shape[1]
         
         with self.lock:
-            # Stage 1: 绝对时域意图群集（将模型新意图与队列残余的原地保持轨迹进行 EMA 柔性平滑交织）
+            # Stage 1: blend new policy intents with queued holds at matching timestamps.
             existing_dict = {item[1]: (item[0], item[2]) for item in self.queue}
             ideal_targets = []
             for i in range(len(now_actions)):
@@ -118,7 +118,7 @@ class ActionQueue:
                     act_ideal = act_new
                 ideal_targets.append(act_ideal)
 
-            # Stage 2: 运动学时序二阶动态滤波 (PT2)
+            # Stage 2: run PT2 smoothing over the blended targets.
             if len(ideal_targets) > 0:
                 if self.queue:
                     self.pt2_pos = np.array(self.queue[0][0], dtype=np.float64)
@@ -217,7 +217,7 @@ def main():
     cond_prompt = f"{base_prompt}. Advantage: positive".strip()
     uncond_prompt = base_prompt.strip()
     
-    # 异步加载 T5 Embedding 引导特征
+    # Load optional T5 prompt embeddings for value guidance.
     prompt_emb = None
     task_idx = get_task_index(args.task, args.obj)
     if args.t5_emb_dir and task_idx is not None:
@@ -347,17 +347,17 @@ def main():
         cprint(f"[Info] System Ready. Mode: {args.mode.upper()}", 'green', attrs=['bold'])
 
         control_state = {'mode': 'POLICY'}
-        # 🌟 初始化 ActionQueue 时将参数与命令行解析对齐
+        # Match the ActionQueue timing to the parsed control period.
         action_queue = ActionQueue(dt=sample_dt)
         stop_event = threading.Event()
         
         latest_infer_payload = {}
         payload_lock = threading.Lock()
 
-        # 🌟 新增：用于存放遥操作平滑切换时的 EMA 滤波缓存状态
+        # EMA cache used when smoothly switching into teleoperation.
         teleop_ema_state = None
 
-        # [线程 1] 动作物理对齐下发线程
+        # Thread 1: dispatch timestamp-aligned physical actions.
         def execution_thread():
             dt = sample_dt
             last_safe_action = None
@@ -368,7 +368,7 @@ def main():
                 item = action_queue.get()
                 
                 if item is None:
-                    # 🌟 兜底保活机制：若极端网延导致队列抽空，持续重复发送上一帧安全动作，严防硬件断流重锁
+                    # If the queue drains, resend the last safe action to keep control alive.
                     if last_safe_action is not None:
                         t_curr = time.time()
                         env.exec_actions(last_safe_action.reshape(1, -1), np.array([t_curr + dt]), mode=1)
@@ -380,13 +380,13 @@ def main():
                 if time.time() - dispatch_time > (dt / 2): continue 
                 precise_wait(dispatch_time, time_func=time.time)
                 env.exec_actions(action.reshape(1, -1), np.array([target_time]), mode=1)
-                last_safe_action = action.copy()  # 实时记录最后一帧合法的平滑动作
+                last_safe_action = action.copy()  # Track the latest valid smoothed action.
                 if args.mode == 'rollout': frame_counter.value += 1
         
         exec_thread = threading.Thread(target=execution_thread, daemon=True)
         exec_thread.start()
 
-        # [线程 2] 异步前向时间截断推理线程
+        # Thread 2: run inference and trim stale prefix actions.
         def inference_thread():
             dt = sample_dt
             epsilon = 1e-4
@@ -429,7 +429,7 @@ def main():
         infer_thread = threading.Thread(target=inference_thread, daemon=True)
         infer_thread.start()
 
-        # [主线程] 50Hz 刚性主控制时钟
+        # Main thread: 50 Hz control clock and user interaction.
         try:
             with KeystrokeCounter() as key_counter:
                 while not stop_event.is_set():
@@ -475,7 +475,7 @@ def main():
                             rec_state.value = b'D'
                             break
 
-                        # 🌟 按键 "1"：在 POLICY 和 TELEOP 之间进行双向无缝滤波切换
+                        # Key "1" toggles between policy and teleop control.
                         if args.mode == 'hg_dagger' and current_one and not prev_one:
                             current_joints = env.get_obs()['robot_joints'][-1].copy()
                             
@@ -486,7 +486,7 @@ def main():
                                     controller.sync(env); time.sleep(0.05)
                                     control_state['mode'] = 'TELEOP'
                                     teleop_paused.value = False
-                                    # POLICY -> TELEOP: 将手套接入的初速度 EMA 锚定在当前真实物理状态
+                                    # POLICY -> TELEOP: anchor glove EMA at the current robot state.
                                     teleop_ema_state = np.copy(current_joints)
                                     t_start += (time.monotonic() - _sync_t0)
                                     cprint("\n[Info] Teleop Engaged! (Glove EMA active). Press [1] to switch back to Policy.", 'green')
@@ -494,14 +494,14 @@ def main():
                             elif control_state['mode'] == 'TELEOP':
                                 control_state['mode'] = 'POLICY'
                                 teleop_paused.value = True
-                                # 🌟 TELEOP -> POLICY：重置 PT2 滤波器起点，并预填充原地保持轨迹防止推理断流抖动
+                                # TELEOP -> POLICY: reset PT2 state and pre-fill a static hold.
                                 action_queue.reset_with_state(current_joints)
                                 cprint("\n[Info] Policy resumed. (PT2 pre-populated static hold active). Press [1] for Teleop.", 'cyan')
                         prev_one = current_one
 
                         obs = env.get_obs()
                         
-                        # 仅在 hg_dagger 模式下缓存高频数据
+                        # Cache high-frequency data only in hg_dagger mode.
                         if args.mode == 'hg_dagger' and control_state['mode'] in ['POLICY', 'TELEOP']:
                             frame_data = {
                                 'timestamp': obs['timestamp'][-1], 'camera_ids': cam_ids,
@@ -514,7 +514,7 @@ def main():
                             record_data.append(frame_data)
                             frame_counter.value += 1
                         
-                        # 控制分发
+                        # Dispatch control through policy or teleoperation.
                         if control_state['mode'] == 'POLICY':
                             with payload_lock:
                                 raw_state = obs['robot_joints'][-1].copy()
@@ -526,7 +526,7 @@ def main():
                         elif control_state['mode'] == 'TELEOP' and controller is not None:
                             target, ctrl_mode, _ = controller.get_action(obs, sample_dt)
                             if target is not None:
-                                # 🌟 仅对关节控位模式（mode=1）应用 EMA 滤波，防止接管瞬间手部抖动造成机械臂抽搐
+                                # Apply EMA only in joint-position mode to reduce handoff jitter.
                                 if ctrl_mode == 1 and teleop_ema_state is not None:
                                     teleop_ema_state = 0.4 * target + 0.6 * teleop_ema_state
                                     exec_target = teleop_ema_state.copy()
@@ -537,7 +537,7 @@ def main():
                         precise_wait(t_cycle_end); iter_idx += 1
 
                     # -----------------------------------------------------
-                    # 🌟 状态判决分支 (数据判决保存 vs. 纯退出)
+                    # Decide whether to save data or reset after a pure rollout.
                     # -----------------------------------------------------
                     if rec_state.value == b'D':
                         if args.mode == 'rollout':
@@ -563,7 +563,7 @@ def main():
                                         break
                                 time.sleep(0.05)
                             
-                            # 无论保存还是丢弃，数据决策结束并且处理完后，统一 reset 回到原点
+                            # Reset to home after either saving or discarding the episode.
                             if not stop_event.is_set():
                                 cprint("[Info] 数据处理完毕，正在复位环境回到原点...", 'cyan')
                                 env.reset()

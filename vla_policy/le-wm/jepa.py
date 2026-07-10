@@ -31,7 +31,7 @@ class JEPA(nn.Module):
         self.value_head = value_head
         self.camera_keys = camera_keys or ["pixels_global", "pixels_wrist"]
          
-        # 注册 Bin 的中心值缓存，供后续期望计算使用
+
         self.value_num_bins = value_num_bins
         bin_values = torch.linspace(value_min, value_max, value_num_bins)
         self.register_buffer('value_bin_centers', bin_values)
@@ -62,7 +62,7 @@ class JEPA(nn.Module):
         return info
 
     def estimate_value(self, emb, prompt_emb):
-        """计算序列价值预测的 Logits"""
+        """Compute logits for sequence-level value prediction."""
         if self.value_head is None:
             raise ValueError("Value head is not initialized.")
         return self.value_head(emb, prompt_emb)
@@ -132,26 +132,26 @@ class JEPA(nn.Module):
         if prompt_emb is not None and self.value_head is not None:
             future_emb = rearrange(emb_full[:, :, :, H:], "b s m t d -> (b s m) t d")
             
-            # 无论传入的是 (B, D) 还是 (B, T, D)，统一提取为全局语义向量
+
             if prompt_emb.dim() == 3:
                 prompt_emb = prompt_emb[:, 0, :] 
                 
-            # 此时 prompt_emb 确定为 (B, D)，安全地扩展到所有蒙特卡洛分支
+
             prompt_flat = prompt_emb.unsqueeze(1).unsqueeze(2).expand(B, S, M, -1)
             prompt_flat = rearrange(prompt_flat, "b s m d -> (b s m) d")
                 
-            # 1. 获取分类 Logits (B*S*M, T, num_bins)
+
             logits_flat = self.estimate_value(future_emb, prompt_flat)
             logits = rearrange(logits_flat, "(b s m) t c -> b s m t c", b=B, s=S, m=M)
             
-            # 2. 计算 SymLog 空间下的期望期望价值 (Expectation in SymLog space)
+
             probs = F.softmax(logits, dim=-1)
             v_symlog = (probs * self.value_bin_centers).sum(dim=-1) # (B, S, M, T_future)
             
-            # 🌟 3. 逆向 SymLog：将网络预测映射回原始的真实物理空间 (-6000 ~ 0)
+
             v_physical = torch.sign(v_symlog) * (torch.exp(torch.abs(v_symlog)) - 1.0)
             
-            # 4. 在物理空间上计算悲观价值
+
             if M > 1:
                 q_mean = v_physical.mean(dim=2)  # (B, S, T_future)
                 q_std = v_physical.std(dim=2)
@@ -183,7 +183,7 @@ class JEPA(nn.Module):
             info_dict = self.rollout(info_dict, action_candidates, 
                                      prompt_emb=info_dict["prompt_emb"], 
                                      num_samples=8)
-            # 因为我们在 rollout 中已经逆向还原为负的物理距离，这里返回 -Q 即为正距离代价
+
             final_q_values = info_dict["q_values"][:, :, -1] 
             return -final_q_values 
 

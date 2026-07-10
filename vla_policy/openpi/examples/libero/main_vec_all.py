@@ -26,14 +26,14 @@ import sys
 from contextlib import contextmanager
 import datetime
 # ==========================================
-# 🌟 全局静音设置：屏蔽底层警告和无用输出
+
 # ==========================================
 os.environ["PYTHONWARNINGS"] = "ignore"
 os.environ["GYM_DISABLE_ENV_CHECK"] = "True"
 
 @contextmanager
 def suppress_stdout_stderr():
-    """上下文管理器：将标准输出和标准错误重定向到黑洞，用于屏蔽第三方库中硬编码的 print"""
+    """Silence hard-coded third-party stdout and stderr writes."""
     with open(os.devnull, "w") as devnull:
         old_stdout = sys.stdout
         old_stderr = sys.stderr
@@ -210,7 +210,7 @@ def eval_single_task(suite_name, task_id, args, port):
             "camera_widths": LIBERO_ENV_RESOLUTION,
         }
         
-        # 🌟 屏蔽第三方库初始化时的硬编码 print 输出
+
         with suppress_stdout_stderr():
             env = OffScreenRenderEnv(**env_args)
             env.seed(args.seed + seed_offset)
@@ -394,7 +394,7 @@ def eval_libero(args: Args) -> None:
     logging.info(f"Total episodes: {total_episodes}")
     
     # ==========================================
-    # 🌟 新增功能：自动导出 JSON 报表
+
     # ==========================================
     report_data = {
         "overall_summary": {

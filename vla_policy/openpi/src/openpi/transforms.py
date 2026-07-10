@@ -120,18 +120,18 @@ class InjectAdvantagePrompt(DataTransformFn):
         if "advantage_indicator" not in data:
             return data
             
-        # 30% Dropout 以训练无条件能力
+        # Drop prompts to train unconditional behavior.
         if random.random() < self.dropout_prob:
             return data
 
-        # 🌟 极简提取：此时的数据直接就是当前帧，无需处理序列维度
+
         adv_val = data["advantage_indicator"]
         if isinstance(adv_val, np.ndarray) or hasattr(adv_val, "item"):
             adv_val = int(adv_val.item())
             
         adv_text = "Advantage: positive" if adv_val == 1 else "Advantage: negative"
 
-        # 处理文本
+
         prompt = data.get("prompt", "")
         if isinstance(prompt, np.ndarray):
             prompt = str(prompt.item())
@@ -145,24 +145,24 @@ class InjectAdvantagePrompt(DataTransformFn):
 @dataclasses.dataclass(frozen=True)
 class InjectT5PromptEmb(DataTransformFn):
     """
-    动态加载预计算的 T5 Embeddings。
-    带有内存缓存机制，确保 Dataloader 极速运行。
+    Load precomputed T5 embeddings on demand.
+    Cache embeddings in memory to keep data loading lightweight.
     """
     t5_emb_dir: str
     _cache: dict = dataclasses.field(default_factory=dict, init=False, repr=False, compare=False)
 
     def __call__(self, data: DataDict) -> DataDict:
-        # 如果已经存在 prompt_emb（比如推理阶段通过 WebSocket 传进来的），直接放行
+
         if "prompt_emb" in data:
             return data
             
-        # 如果没有 task_index，说明可能在空跑测试，直接跳过
+
         if "task_index" not in data:
             return data
             
         task_idx = int(data["task_index"])
         
-        # 缓存命中机制
+
         if task_idx not in self._cache:
             import torch
             from pathlib import Path
@@ -173,7 +173,7 @@ class InjectT5PromptEmb(DataTransformFn):
                 
             tensor = torch.load(pt_path, map_location="cpu").float()
             
-            # 自动降维到 1D 语义特征 (处理 Sequence 维度)
+
             if tensor.ndim == 3:
                 tensor = tensor.mean(dim=1).squeeze(0)
             elif tensor.ndim == 2:

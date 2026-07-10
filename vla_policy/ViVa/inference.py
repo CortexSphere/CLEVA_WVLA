@@ -42,22 +42,22 @@ logger = logging.getLogger(__name__)
 
 
 # ==========================================
-# 0. 数学逆向解码引擎 (Dual-Domain Decoding)
+
 # ==========================================
 def decode_norm_to_true_physical(norm_val: float, c_fail: float) -> float:
     """
-    连续两次逆变换：将神经网络的 [0, 1] 解码回真实的物理时间代价
+    Decode a normalized network output back to physical time cost.
     """
     symlog_min = -float(np.log(c_fail + 1.0))
     symlog_max = 0.0
     
-    # 裁剪保护，确保输出在概率空间内
+
     norm_val = max(0.0, min(1.0, norm_val))
     
-    # 反推 1: 还原回 SymLog 域
+
     symlog_val = norm_val * (symlog_max - symlog_min) + symlog_min
     
-    # 反推 2: 逆向 SymLog 膨胀，还原回绝对原始的物理 R_t
+
     true_physical_val = np.sign(symlog_val) * (np.exp(np.abs(symlog_val)) - 1.0)
     return float(true_physical_val)
 
@@ -163,7 +163,7 @@ def infer_and_annotate_episode(
     sub_ds_idx = ep_info["sub_ds_idx"]
     episode_index = ep_info["episode_index"]
 
-    # 🌟 完全对齐可视化的 Task ID 获取逻辑
+
     first_sample = dataset[global_start]
     task_id = int(first_sample.get("task_id", 0))
     c_fail = task_c_fails.get(task_id, default_c_fail)
@@ -172,7 +172,7 @@ def infer_and_annotate_episode(
     model_predictions = []
     dtype = torch.bfloat16
 
-    # 🌟 完全对齐可视化的 T5 获取逻辑
+
     t5_emb = t5_embeddings.get(task_id, None)
     if t5_emb is not None:
         t5_emb = t5_emb.to(device=device, dtype=dtype)
@@ -215,7 +215,7 @@ def infer_and_annotate_episode(
             predictions.append(norm_val)                 
             model_predictions.append(true_physical_val)  
 
-    # 写入 Parquet 
+
     parquet_path = get_parquet_path(dataset, sub_ds_idx, episode_index)
     if not parquet_path.exists():
         logger.warning(f"[Rank {rank}] Parquet file not found: {parquet_path}")
@@ -273,7 +273,7 @@ def worker_fn(
 
     model = load_model(args.checkpoint, config, device)
 
-    # 🌟 完全对齐可视化的 T5 字典加载逻辑
+
     t5_embeddings = {}
     if getattr(args, 't5_embedding_dir', None) and os.path.exists(args.t5_embedding_dir):
         import glob
@@ -290,7 +290,7 @@ def worker_fn(
         video_height=config.common.video_height,
         video_width=config.common.video_width,
         state_stats=state_stats,
-        future_offset=getattr(config.dataset, 'future_offset', 50),  # 🌟 显式传入 future_offset
+        future_offset=getattr(config.dataset, 'future_offset', 50),
         skip_video_decoding=False 
     )
 
@@ -441,7 +441,7 @@ def main():
         os.environ['CUDA_VISIBLE_DEVICES'] = ','.join(map(str, args.gpus))
         args.num_gpus = len(args.gpus)
 
-    # 强制将 JSON Key 转为整数，对齐 task_id
+
     task_c_fails = {}
     try:
         raw_c_fails = json.loads(args.task_c_fails)
@@ -456,13 +456,13 @@ def main():
     
     state_stats = load_state_txt(args.state_txt) if args.state_txt and os.path.exists(args.state_txt) else None
 
-    # ⚠️ 建表时可以关闭解码，节约时间
+
     temp_dataset = VivaDataset(
         data_paths=args.data_path,
         video_height=config.common.video_height,
         video_width=config.common.video_width,
         state_stats=state_stats,
-        future_offset=getattr(config.dataset, 'future_offset', 50),  # 🌟 显式传入 future_offset
+        future_offset=getattr(config.dataset, 'future_offset', 50),
         skip_video_decoding=True 
     )
     episode_table = build_episode_table(temp_dataset)
