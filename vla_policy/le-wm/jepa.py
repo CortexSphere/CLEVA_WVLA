@@ -8,6 +8,44 @@ from torch import nn
 def detach_clone(v):
     return v.detach().clone() if torch.is_tensor(v) else v
 
+
+def _logvar_summary(log_var):
+    value = log_var.detach().float()
+    return (
+        f"log_var_min={value.min().item():.6g}, "
+        f"log_var_max={value.max().item():.6g}, "
+        f"log_var_mean={value.mean().item():.6g}"
+    )
+
+
+def _check_finite_logvar(log_var, context):
+    if not torch.isfinite(log_var).all():
+        raise FloatingPointError(
+            f"{context}: non-finite log-variance ({_logvar_summary(log_var)})"
+        )
+
+
+def _sample_latent(pred_mu, pred_logvar, sample, context):
+    """Sample a latent in float32 and restore the predicted mean dtype."""
+    _check_finite_logvar(pred_logvar, context)
+    std = torch.exp(0.5 * pred_logvar.float())
+    if not torch.isfinite(std).all():
+        raise FloatingPointError(
+            f"{context}: non-finite standard deviation "
+            f"({_logvar_summary(pred_logvar)})"
+        )
+
+    pred_emb = pred_mu.float()
+    if sample:
+        pred_emb = pred_emb + std * torch.randn_like(std)
+    if not torch.isfinite(pred_emb).all():
+        raise FloatingPointError(
+            f"{context}: non-finite predicted latent "
+            f"({_logvar_summary(pred_logvar)})"
+        )
+    return pred_emb.to(dtype=pred_mu.dtype)
+
+
 class JEPA(nn.Module):
     def __init__(
         self,
@@ -73,7 +111,7 @@ class JEPA(nn.Module):
         preds = rearrange(preds, "(b t) d -> b t d", b=emb.size(0))
         
         mu, log_var = torch.chunk(preds, 2, dim=-1)
-        log_var = torch.clamp(log_var, min=-5.0, max=2.0)
+        _check_finite_logvar(log_var, "JEPA.predict")
         return mu, log_var
 
     def rollout(self, info, action_sequence, prompt_emb=None, history_size: int = 3, num_samples: int = 8, risk_penalty: float = 0.5):
@@ -108,10 +146,13 @@ class JEPA(nn.Module):
             pred_mu, pred_logvar = self.predict(emb_trunc, act_trunc)
             pred_mu = pred_mu[:, -1:]
             pred_logvar = pred_logvar[:, -1:]
-            
-            std = torch.exp(0.5 * pred_logvar)
-            noise = torch.randn_like(std) if M > 1 else 0.0
-            pred_emb = pred_mu + std * noise
+
+            pred_emb = _sample_latent(
+                pred_mu,
+                pred_logvar,
+                sample=M > 1,
+                context=f"JEPA.rollout step {t}",
+            )
             
             emb = torch.cat([emb, pred_emb], dim=1)  
             next_act = act_future[:, t : t + 1, :]  
@@ -121,9 +162,12 @@ class JEPA(nn.Module):
         emb_trunc = emb[:, -HS:]  
         act_trunc = act_emb[:, -HS:]  
         pred_mu, pred_logvar = self.predict(emb_trunc, act_trunc)
-        std = torch.exp(0.5 * pred_logvar[:, -1:])
-        noise = torch.randn_like(std) if M > 1 else 0.0
-        pred_emb = pred_mu[:, -1:] + std * noise
+        pred_emb = _sample_latent(
+            pred_mu[:, -1:],
+            pred_logvar[:, -1:],
+            sample=M > 1,
+            context="JEPA.rollout final step",
+        )
         emb = torch.cat([emb, pred_emb], dim=1)
 
         emb_full = rearrange(emb, "(b s m) t d -> b s m t d", b=B, s=S, m=M)

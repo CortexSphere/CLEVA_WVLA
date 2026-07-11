@@ -58,8 +58,13 @@ predictor:
   emb_dropout: 0.0
 
 loss:
+  beta_nll:
+    beta: 0.5
+
   sigreg:
     weight: 0.144
     kwargs:
       knots: 17
       num_proj: 1024
+
+  value_weight: 0.1

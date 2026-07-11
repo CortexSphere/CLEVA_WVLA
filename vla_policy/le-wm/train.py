@@ -16,6 +16,141 @@ from jepa import JEPA
 from module import ARPredictor, Embedder, MLP, SIGReg, TemporalConditionedValueHead
 from utils import get_column_normalizer, get_img_preprocessor, ModelObjectCallBack
 
+
+_BETA_NLL_METRICS = frozenset(
+    {
+        "beta_nll_beta",
+        "beta_weight_mean",
+        "beta_weight_min",
+        "beta_weight_max",
+        "pred_logvar_mean",
+        "pred_logvar_min",
+        "pred_logvar_max",
+        "pred_var_mean",
+        "pred_std_mean",
+        "pred_std_max",
+        "residual_sq_mean",
+        "variance_residual_ratio",
+    }
+)
+
+
+def _tensor_summary(name, tensor):
+    value = tensor.detach().float()
+    return (
+        f"{name}_min={value.min().item():.6g}, "
+        f"{name}_max={value.max().item():.6g}, "
+        f"{name}_mean={value.mean().item():.6g}"
+    )
+
+
+def beta_nll_loss(
+    pred_mu,
+    pred_logvar,
+    target,
+    beta=0.5,
+    reduction="mean",
+):
+    """Compute heteroscedastic Beta-NLL in float32.
+
+    L_beta = sg(v**beta) * [0.5 * r**2 / v + 0.5 * log(v)].
+    Only the outer variance weight is detached. Beta zero recovers Gaussian
+    NLL, while beta one gives an MSE-like mean gradient. The variance
+    stationary point remains the conditional residual second moment under
+    ideal conditioning. Log-variance is unbounded, so hard clipping cannot
+    create boundary stationary points. This is aleatoric uncertainty, not
+    epistemic uncertainty.
+
+    Returns the reduced loss and detached scalar diagnostics.
+    """
+    try:
+        beta = float(beta)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"beta must be a number in [0, 1], got {beta!r}") from exc
+
+    if not 0.0 <= beta <= 1.0:
+        raise ValueError(f"beta must be in [0, 1], got {beta}")
+    if reduction not in {"none", "mean", "sum"}:
+        raise ValueError(
+            f"reduction must be 'none', 'mean', or 'sum', got {reduction!r}"
+        )
+
+    pred_mu_f = pred_mu.float()
+    pred_logvar_f = pred_logvar.float()
+    target_f = target.float()
+    if pred_logvar_f.numel() == 0:
+        raise ValueError("pred_logvar must contain at least one element")
+    if not torch.isfinite(pred_logvar_f).all():
+        raise FloatingPointError(
+            "Non-finite log-variance in Beta-NLL "
+            f"(beta={beta}, {_tensor_summary('pred_logvar', pred_logvar_f)})"
+        )
+
+    residual = target_f - pred_mu_f
+    residual_sq = residual.square()
+    nll_kernel = 0.5 * (
+        torch.exp(-pred_logvar_f) * residual_sq + pred_logvar_f
+    )
+    beta_weight = torch.exp(beta * pred_logvar_f).detach()
+    elementwise_loss = beta_weight * nll_kernel
+
+    if reduction == "mean":
+        loss = elementwise_loss.mean()
+    elif reduction == "sum":
+        loss = elementwise_loss.sum()
+    else:
+        loss = elementwise_loss
+
+    if not torch.isfinite(loss).all():
+        details = ", ".join(
+            (
+                f"beta={beta}",
+                _tensor_summary("pred_logvar", pred_logvar_f),
+                _tensor_summary("residual_sq", residual_sq),
+                _tensor_summary("beta_weight", beta_weight),
+                _tensor_summary("nll_kernel", nll_kernel),
+            )
+        )
+        raise FloatingPointError(f"Non-finite Beta-NLL ({details})")
+
+    with torch.no_grad():
+        pred_var = torch.exp(pred_logvar_f)
+        pred_std = torch.exp(0.5 * pred_logvar_f)
+        if not torch.isfinite(pred_var).all() or not torch.isfinite(pred_std).all():
+            details = ", ".join(
+                (
+                    f"beta={beta}",
+                    _tensor_summary("pred_logvar", pred_logvar_f),
+                    _tensor_summary("pred_var", pred_var),
+                    _tensor_summary("pred_std", pred_std),
+                )
+            )
+            raise FloatingPointError(
+                f"Non-finite Beta-NLL variance diagnostics ({details})"
+            )
+        residual_sq_mean = residual_sq.mean()
+        variance_residual_ratio = pred_var.mean() / torch.maximum(
+            residual_sq_mean,
+            residual_sq_mean.new_tensor(1e-8),
+        )
+        stats = {
+            "beta_nll_beta": pred_logvar_f.new_tensor(beta),
+            "beta_weight_mean": beta_weight.mean(),
+            "beta_weight_min": beta_weight.min(),
+            "beta_weight_max": beta_weight.max(),
+            "pred_logvar_mean": pred_logvar_f.mean(),
+            "pred_logvar_min": pred_logvar_f.min(),
+            "pred_logvar_max": pred_logvar_f.max(),
+            "pred_var_mean": pred_var.mean(),
+            "pred_std_mean": pred_std.mean(),
+            "pred_std_max": pred_std.max(),
+            "residual_sq_mean": residual_sq_mean,
+            "variance_residual_ratio": variance_residual_ratio,
+        }
+
+    return loss, stats
+
+
 def lejepa_forward(self, batch, stage, cfg):
     ctx_len = cfg.wm.history_size
     n_preds = cfg.wm.num_preds
@@ -49,12 +184,22 @@ def lejepa_forward(self, batch, stage, cfg):
     tgt_emb = emb[:, n_preds:] 
     
 
-    pred_mu, pred_logvar = self.model.predict(ctx_emb_for_pred, ctx_act) 
-    
+    pred_mu, pred_logvar = self.model.predict(ctx_emb_for_pred, ctx_act)
 
-    nll_loss = 0.5 * torch.exp(-pred_logvar.detach()) * (pred_mu - tgt_emb).pow(2) + 0.5 * pred_logvar
-    output["pred_loss"] = nll_loss.mean()
-    output["pred_mse_loss"] = (pred_mu - tgt_emb).pow(2).mean()
+    beta_cfg = cfg.loss.get("beta_nll", {})
+    beta = float(beta_cfg.get("beta", 0.5))
+    output["pred_loss"], beta_stats = beta_nll_loss(
+        pred_mu=pred_mu,
+        pred_logvar=pred_logvar,
+        target=tgt_emb,
+        beta=beta,
+        reduction="mean",
+    )
+    output["pred_mse_loss"] = F.mse_loss(
+        pred_mu.float(),
+        tgt_emb.float(),
+    )
+    output.update(beta_stats)
     
 
     output["sigreg_loss"] = self.sigreg(emb.transpose(0, 1))
@@ -119,7 +264,7 @@ def lejepa_forward(self, batch, stage, cfg):
 
     metrics_to_log = {}
     for k, v in output.items():
-        if "loss" in k:
+        if "loss" in k or k in _BETA_NLL_METRICS:
             metrics_to_log[f"{stage}/{k}"] = v.detach()
         elif k == "SNR" and stage == "fit": 
             metrics_to_log[f"{stage}/{k}"] = v.detach()
