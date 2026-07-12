@@ -19,6 +19,15 @@ The system intentionally uses separate environments because the real-world stack
 
 ---
 
+## Architecture
+
+The end-to-end topology connects value learning, probabilistic latent foresight, Advantage-conditioned policy learning, and online closed-loop robot control.
+
+![CLEVA-WVLA overall algorithm architecture](docs/architecture/CLEVA_WVLA.png)
+
+
+---
+
 ## Repository Layout
 
 ```text
