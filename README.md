@@ -25,6 +25,11 @@ The end-to-end topology connects value learning, probabilistic latent foresight,
 
 ![CLEVA-WVLA overall algorithm architecture](docs/architecture/CLEVA_WVLA.png)
 
+## Demo Video
+
+[![CLEVA-WVLA demo preview](docs/media/cleva_wvla_demo_preview.gif)](docs/media/cleva_wvla_demo.mp4?raw=1)
+
+The preview above plays automatically. Click it or use the [full H.264 demo video](docs/media/cleva_wvla_demo.mp4?raw=1) to watch the complete 11-minute presentation with audio.
 
 ---
 
