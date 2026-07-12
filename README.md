@@ -387,6 +387,75 @@ bash pipeline/8.start_robot_client/start_robot_client.sh \
 
 ---
 
+## Evaluation
+
+### LIBERO-Plus Simulation Benchmark
+
+The simulation evaluation covers the four long-horizon LIBERO-Plus suites `libero_10`, `libero_goal`, `libero_object`, and `libero_spatial`. Together they exercise spatial composition, goal-conditioned manipulation, object-centric reasoning, tool use, and robustness to compounded visual and control disturbances.
+
+To keep the evaluation budget tractable, the reported experiment runs **one tenth of the complete benchmark trial budget** while retaining coverage of all four suites. Success rate (SR) is measured end to end under the same perturbation protocol for every compared method.
+
+![LIBERO-Plus success-rate comparison](docs/experiments/libero_plus_success_rate.png)
+
+| Model | Overall | `libero_10` | `libero_goal` | `libero_object` | `libero_spatial` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| gr00t_n1.6 | 26.0% | 3.1% | 27.7% | 23.5% | 51.0% |
+| pi0 baseline | 57.1% | 38.5% | 44.3% | 76.0% | 70.5% |
+| pi0.5 baseline | 61.1% | 38.0% | 54.2% | 72.0% | 81.4% |
+| Spatial Forcing | 75.2% | 58.1% | 69.2% | 87.5% | 86.7% |
+| Mixture of Horizons in Action Chunking | 77.5% | 60.8% | 74.8% | 88.9% | 86.1% |
+| **CLEVA-WVLA** | **87.3%** | **81.1%** | **80.1%** | **93.6%** | **95.1%** |
+
+CLEVA-WVLA reaches the best result in every suite. The largest practical gains appear in `libero_10` and `libero_goal`, where long-horizon causal validation matters most and autoregressive compounding errors are particularly costly.
+
+### 7-DoF Single-Arm Real-Robot Experiment
+
+#### Experimental Design
+
+The physical evaluation uses a FAIRINO FR3 7-DoF collaborative arm with a direct-drive two-finger gripper, wrist and external cameras, and synchronized LeRobot-format multimodal recording. Experiments are performed under dynamic indoor lighting with marked workspace positions and an automatic reset to a fixed initial arm configuration after every rollout.
+
+![7-DoF single-arm experiment design](docs/experiments/7dof_experiment_design.png)
+
+The benchmark contains two standardized long-horizon tasks over eight objects with diverse materials, geometries, reflectance, and semantic categories:
+
+- **Task 1, store and close:** `Store [object_description] in the SpongeBob box and close the lid.`
+- **Task 2, open and retrieve:** `Open the SpongeBob box and take out [object_description] to the desk.`
+
+The training dataset contains 1,600 multi-stage trajectories:
+
+| Data source | Collection protocol | Trajectories |
+| --- | --- | ---: |
+| Expert teleoperation | 70 trajectories per object for each of two tasks | 1,120 |
+| Autonomous policy rollouts | 20 trajectories per object for each task | 320 |
+| Heuristic DAgger corrections | 10 recovery trajectories per object for each task | 160 |
+| **Total** | Expert, autonomous, and corrective data | **1,600** |
+
+The evaluation separates in-distribution pose generalization from out-of-distribution semantic and sequence generalization:
+
+| Evaluation split | Design | Rollouts |
+| --- | --- | ---: |
+| Basic ID | 96 object, object-pose, and box-pose combinations, each repeated 5 times | 480 |
+| OOD distractor robustness | Two-, three-, and four-object target disambiguation | 45 |
+| OOD sequential execution | Four two-object store-and-close task pairs | 20 |
+| OOD long-horizon composition | Store, close, reopen, retrieve, and return across all 8 objects | 40 |
+| **Total** | 96 ID combinations and 21 OOD semantic/sequence cases | **585** |
+
+#### Real-Robot Results
+
+![7-DoF real-robot success-rate comparison](docs/experiments/7dof_success_rate_comparison.png)
+
+| Evaluation dimension | Subtask | pi0.5 baseline | CLEVA-WVLA |
+| --- | --- | ---: | ---: |
+| In-distribution | Basic test | 364/480 (75.8%) | **434/480 (90.4%)** |
+| Out-of-distribution | Multi-object distractor disambiguation | 21/45 (46.7%) | **40/45 (88.9%)** |
+| Out-of-distribution | Multi-object sequential execution | 0/20 (0.0%) | **13/20 (65.0%)** |
+| Out-of-distribution | Long-horizon composed reset | 0/40 (0.0%) | **38/40 (95.0%)** |
+| **Overall** | **All rollouts** | **385/585 (65.8%)** | **525/585 (89.7%)** |
+
+Both methods retain useful control accuracy in the basic ID setting, but their behavior diverges sharply as semantic ambiguity and temporal depth increase. The pi0.5 baseline falls to 0% on sequential execution and long-horizon composition, while CLEVA-WVLA reaches 65.0% and 95.0%, respectively. The result supports the central design choice: dense visual value guidance and pessimistic latent foresight constrain action generation before small local errors grow into unrecoverable long-horizon failures.
+
+---
+
 ## Data Flow
 
 ```text
