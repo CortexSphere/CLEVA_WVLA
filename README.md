@@ -187,9 +187,9 @@ bash pipeline/2.data_process/add_value_and_convert_to_lerobot.sh \
 
 The stage computes task-specific failure bounds (`C_FAIL`), maps raw remaining-time returns through SymLog, stores normalized values in `low_dim_data.json`, and writes a LeRobot dataset.
 
-### Stage 3: ViVa Visual Value Training and Inference
+### Stage 3: ViVa Visual Value Training, Inference, and Advantage Annotation
 
-Train ViVa on the LeRobot dataset and run offline value inference to write value predictions back into the dataset.
+Train ViVa on the LeRobot dataset and run offline value inference to write `prediction` and `model_prediction` back into the dataset. The inference pipeline then runs a single-process Advantage annotation pass after every GPU worker has completed successfully.
 
 ```bash
 bash pipeline/3.viva/train_viva.sh \
@@ -210,6 +210,75 @@ bash pipeline/3.viva/infer_viva.sh \
     --c_fail '{"0": 6000, "1": 6000, "2": 6000, "3": 6000, "4": 6000, "5": 6000, "6": 6000, "7": 6000, "8": 3500, "9": 3500, "10": 3500, "11": 3500, "12": 3500, "13": 3500, "14": 3500, "15": 3500}'
 ```
 
+By default, `infer_viva.sh` executes two phases:
+
+```text
+[1/2] ViVa inference
+[2/2] Advantage annotation
+```
+
+The annotation phase is disabled with `--auto_advantage false` and can be configured without changing the inference workers:
+
+```bash
+bash pipeline/3.viva/infer_viva.sh \
+    --adv_lookahead 50 \
+    --adv_threshold_mode auto \
+    --adv_percentile 30 \
+    --adv_strict true
+```
+
+The standalone annotator is also available for an already inferred dataset:
+
+```bash
+python vla_policy/ViVa/update_lerobot_info.py \
+    --data-path "/data/datasets/lerobot_format_rl" \
+    --source-column model_prediction \
+    --lookahead 50 \
+    --threshold-mode auto \
+    --percentile 30 \
+    --strict \
+    --report-path "/data/datasets/lerobot_format_rl/meta/advantage_stats.json"
+```
+
+Advantage is computed strictly within each episode after sorting by `frame_index`:
+
+```text
+h_t = min(lookahead, T_e - 1 - t)
+advantage_t = -h_t + V(e, t + h_t) - V(e, t)
+```
+
+Terminal frames use `advantage=0` and `advantage_indicator=0`. Thresholds are calibrated across all valid episodes of each task, not independently per Parquet file or episode. The default threshold document is:
+
+```text
+<dataset_path>/meta/advantage_thresholds.json
+```
+
+The first `auto` run calibrates and atomically stores versioned task thresholds. Later `auto` runs reuse them after validating the source column, lookahead, and formula version. Use `fixed` for a saved threshold document or inline JSON, and use `calibrate --recalibrate` to explicitly replace an existing document:
+
+```bash
+# Fixed thresholds supplied inline.
+python vla_policy/ViVa/update_lerobot_info.py \
+    --data-path "/data/datasets/lerobot_format_rl" \
+    --threshold-mode fixed \
+    --thresholds-json '{"0": 0.1, "1": -0.2}'
+
+# Explicit recalibration.
+python vla_policy/ViVa/update_lerobot_info.py \
+    --data-path "/data/datasets/lerobot_format_rl" \
+    --threshold-mode calibrate \
+    --percentile 30 \
+    --recalibrate
+```
+
+The annotator atomically replaces or appends these columns:
+
+```text
+advantage           float32
+advantage_indicator int64, values in {0, 1}
+```
+
+It also preserves other Parquet columns and schema metadata, updates `meta/info.json`, and writes `meta/advantage_stats.json` with task thresholds, counts, distribution statistics, skipped files, and verification results. Use `--dry-run` to perform validation without writing dataset files.
+
 ### Stage 4: Le-WM World Model Training
 
 Train the latent world model from the value-annotated dataset.
@@ -224,7 +293,7 @@ bash pipeline/4.lewm/train_lewm.sh \
     --data_config "fr3_gripper"
 ```
 
-Le-WM consumes image observations, normalized/delta actions, value labels, and T5 prompt embeddings. It provides latent rollouts and pessimistic trajectory scoring for downstream policy selection.
+Le-WM consumes image observations, normalized/delta actions, value labels, and T5 prompt embeddings. It provides latent rollouts and pessimistic trajectory scoring for downstream policy selection. When enabled in the OpenPI data config, the current-frame `advantage_indicator` is injected into the task prompt; it is not treated as an action or value horizon.
 
 ### Stage 5: DexLatent Training
 
@@ -325,6 +394,8 @@ LeRobot dataset with value fields
         |
         +--> ViVa training and inference
         |
+        +--> Episode-safe Advantage calculation and task threshold calibration
+        |
         +--> Le-WM HDF5 conversion and world-model training
         |
         v
@@ -344,6 +415,9 @@ Real robot client with PT2 action dispatch
 - Keep dataset paths, checkpoint paths, and T5 embedding paths consistent across stages.
 - Run Stage 2 in the `lerobot` environment, Stage 3 in the `viva` environment, and Stages 4/6/7 in the `policy` environment.
 - Run real robot collection and deployment from the `deploy` environment.
+- Run Advantage annotation only after ViVa inference has completed successfully on all workers. The default pipeline performs this ordering automatically.
+- `use_advantage_prompt=True` requires `advantage_indicator` to be registered in `meta/info.json`; the loader consumes it as a current-frame scalar and the prompt transform keeps its configured 0.3 dropout.
+- Keep `meta/advantage_thresholds.json` with the dataset. `auto` mode intentionally reuses this fixed calibration instead of recalibrating from traversal order or a single episode.
 - For high-DOF dexterous-hand systems, train DexLatent before training OpenPI configs that expect `action_dim=32`.
 - The real robot client assumes a reachable websocket policy server, normally on `127.0.0.1:2221`.
 - Hardware execution scripts should be reviewed against the active robot configuration before use.

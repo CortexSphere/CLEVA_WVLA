@@ -159,6 +159,14 @@ def create_torch_dataset(
         delta_timestamps["model_prediction"] = [t / dataset_meta.fps for t in range(1, action_horizon + 1)]
         logging.info("🧠 Bound 'model_prediction' to FUTURE sliding window.")
 
+    if data_config.use_advantage_prompt:
+        if "advantage_indicator" not in features:
+            raise ValueError(
+                "use_advantage_prompt=True requires the current-frame "
+                "advantage_indicator feature in the LeRobot dataset"
+            )
+        logging.info("Using current-frame scalar 'advantage_indicator' without a horizon window.")
+
     dataset = lerobot_dataset.LeRobotDataset(
         data_config.repo_id,
         delta_timestamps=delta_timestamps,

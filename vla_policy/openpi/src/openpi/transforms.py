@@ -119,16 +119,25 @@ class InjectAdvantagePrompt(DataTransformFn):
     def __call__(self, data: DataDict) -> DataDict:
         if "advantage_indicator" not in data:
             return data
-            
+
+        indicator = np.asarray(data["advantage_indicator"])
+        if indicator.size != 1 or indicator.ndim > 1:
+            raise ValueError(
+                "advantage_indicator must be a current-frame scalar, "
+                f"got shape {indicator.shape}"
+            )
+        indicator_value = float(indicator.reshape(-1)[0])
+        if not np.isfinite(indicator_value) or indicator_value not in (0.0, 1.0):
+            raise ValueError(
+                f"advantage_indicator must be 0 or 1, got {indicator_value!r}"
+            )
+        adv_val = int(indicator_value)
+
+
         # Drop prompts to train unconditional behavior.
         if random.random() < self.dropout_prob:
             return data
 
-
-        adv_val = data["advantage_indicator"]
-        if isinstance(adv_val, np.ndarray) or hasattr(adv_val, "item"):
-            adv_val = int(adv_val.item())
-            
         adv_text = "Advantage: positive" if adv_val == 1 else "Advantage: negative"
 
 

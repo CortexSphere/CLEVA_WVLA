@@ -229,10 +229,21 @@ def infer_and_annotate_episode(
     table = pq.read_table(str(parquet_path))
     num_rows = table.num_rows
 
-    if num_rows != ep_len:
-        min_len = min(num_rows, ep_len)
-        predictions = predictions[:min_len]
-        model_predictions = model_predictions[:min_len]
+    if num_rows != ep_len or len(predictions) != num_rows:
+        logger.error(
+            "[Rank %s] Episode %s row count mismatch: parquet=%s, expected=%s, predictions=%s",
+            rank,
+            episode_index,
+            num_rows,
+            ep_len,
+            len(predictions),
+        )
+        return {
+            "sub_ds_idx": sub_ds_idx,
+            "episode_index": episode_index,
+            "status": "row_count_mismatch",
+            "parquet_path": str(parquet_path),
+        }
 
     existing_cols = table.column_names
     for col_name in ['prediction', 'model_prediction']:
@@ -356,7 +367,15 @@ def worker_fn(
 
 
 # 5. Distributed Entry (torchrun)
-def run_distributed(args, config, data_paths, episode_table, task_c_fails, default_c_fail, state_stats=None):
+def run_distributed(
+    args,
+    config,
+    data_paths,
+    episode_table,
+    task_c_fails,
+    default_c_fail,
+    state_stats=None,
+):
     rank = int(os.environ["RANK"])
     world_size = int(os.environ["WORLD_SIZE"])
     local_rank = int(os.environ["LOCAL_RANK"])
@@ -364,30 +383,121 @@ def run_distributed(args, config, data_paths, episode_table, task_c_fails, defau
     torch.cuda.set_device(local_rank)
     dist.init_process_group(backend="nccl", init_method="env://")
 
-    worker_fn(rank, world_size, args, config, data_paths, episode_table, task_c_fails, default_c_fail, state_stats)
+    results = worker_fn(
+        rank,
+        world_size,
+        args,
+        config,
+        data_paths,
+        episode_table,
+        task_c_fails,
+        default_c_fail,
+        state_stats,
+    )
     dist.barrier()
     if rank == 0: merge_summaries(args.output_dir, world_size)
+    dist.barrier()
+    failed_results = [result for result in results if result["status"] != "success"]
     dist.destroy_process_group()
+    if failed_results:
+        raise RuntimeError(
+            f"Rank {rank} failed to annotate {len(failed_results)} episode(s); "
+            f"see {args.output_dir} for details"
+        )
 
 
 # 6. Multi-Process Entry (mp.spawn)
-def spawn_worker(rank, world_size, args, config, data_paths, episode_table, task_c_fails, default_c_fail, state_stats=None):
+def spawn_worker(
+    rank,
+    world_size,
+    args,
+    config,
+    data_paths,
+    episode_table,
+    task_c_fails,
+    default_c_fail,
+    state_stats=None,
+):
     os.environ['MASTER_ADDR'] = 'localhost'
     os.environ['MASTER_PORT'] = '29500'
     dist.init_process_group(backend="nccl", rank=rank, world_size=world_size)
 
-    worker_fn(rank, world_size, args, config, data_paths, episode_table, task_c_fails, default_c_fail, state_stats)
+    results = worker_fn(
+        rank,
+        world_size,
+        args,
+        config,
+        data_paths,
+        episode_table,
+        task_c_fails,
+        default_c_fail,
+        state_stats,
+    )
     dist.barrier()
     if rank == 0: merge_summaries(args.output_dir, world_size)
+    dist.barrier()
+    failed_results = [result for result in results if result["status"] != "success"]
     dist.destroy_process_group()
+    if failed_results:
+        raise RuntimeError(
+            f"Rank {rank} failed to annotate {len(failed_results)} episode(s); "
+            f"see {args.output_dir} for details"
+        )
 
-def run_mp_spawn(args, config, data_paths, episode_table, world_size, task_c_fails, default_c_fail, state_stats=None):
-    mp.spawn(spawn_worker, args=(world_size, args, config, data_paths, episode_table, task_c_fails, default_c_fail, state_stats), nprocs=world_size, join=True)
+def run_mp_spawn(
+    args,
+    config,
+    data_paths,
+    episode_table,
+    world_size,
+    task_c_fails,
+    default_c_fail,
+    state_stats=None,
+):
+    mp.spawn(
+        spawn_worker,
+        args=(
+            world_size,
+            args,
+            config,
+            data_paths,
+            episode_table,
+            task_c_fails,
+            default_c_fail,
+            state_stats,
+        ),
+        nprocs=world_size,
+        join=True,
+    )
 
 
 # 7. Single-GPU Entry
-def run_single_gpu(args, config, data_paths, episode_table, task_c_fails, default_c_fail, state_stats=None):
-    worker_fn(0, 1, args, config, data_paths, episode_table, task_c_fails, default_c_fail, state_stats)
+def run_single_gpu(
+    args,
+    config,
+    data_paths,
+    episode_table,
+    task_c_fails,
+    default_c_fail,
+    state_stats=None,
+):
+    results = worker_fn(
+        0,
+        1,
+        args,
+        config,
+        data_paths,
+        episode_table,
+        task_c_fails,
+        default_c_fail,
+        state_stats,
+    )
+    failed_results = [result for result in results if result["status"] != "success"]
+    if failed_results:
+        raise RuntimeError(
+            f"Inference failed to annotate {len(failed_results)} episode(s); "
+            f"see {args.output_dir} for details"
+        )
 
 
 # 8. Merge Per-Rank Summaries

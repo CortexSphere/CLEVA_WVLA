@@ -85,6 +85,26 @@ def test_tokenize_no_prompt():
         transform({})
 
 
+@pytest.mark.parametrize(
+    "indicator",
+    [np.int64(1), np.array(1, dtype=np.int64), np.array([1], dtype=np.int64)],
+)
+def test_inject_advantage_prompt_accepts_current_frame_scalar(indicator):
+    transform = _transforms.InjectAdvantagePrompt(dropout_prob=0.0)
+
+    result = transform({"prompt": "Move", "advantage_indicator": indicator})
+
+    assert result["prompt"] == "Move. Advantage: positive"
+
+
+@pytest.mark.parametrize("indicator", [np.array([0, 1]), np.array([[1]]), 2, np.nan])
+def test_inject_advantage_prompt_rejects_invalid_indicator(indicator):
+    transform = _transforms.InjectAdvantagePrompt(dropout_prob=0.0)
+
+    with pytest.raises(ValueError, match="advantage_indicator"):
+        transform({"prompt": "Move", "advantage_indicator": indicator})
+
+
 def test_transform_dict():
     # Rename and remove keys.
     input = {"a": {"b": 1, "c": 2}}

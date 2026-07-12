@@ -430,10 +430,6 @@ class LeRobotFR3GripperDataConfig(DataConfigFactory):
         # Inject T5 prompt embeddings.
         if self.t5_emb_dir is not None:
             repack_inputs.append(_transforms.InjectT5PromptEmb(t5_emb_dir=self.t5_emb_dir))
-        
-
-        if self.use_advantage_prompt:
-            repack_inputs.append(_transforms.InjectAdvantagePrompt(dropout_prob=0.3))
 
         repack_transform = _transforms.Group(inputs=repack_inputs)
 
